@@ -89,25 +89,21 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 <p class="note" id="intro"></p>
 <details class="note" style="max-width:900px;margin:0 0 12px"><summary>Where the data comes from</summary>
 <ul style="margin:6px 0 0;padding-left:20px">
-<li>The report reads each test folder it is given, one per test in owb_ai_tests.</li>
-<li>Inside a test, each folder named run_1, run_2 and so on is one game. Any other folder, such as a "kept" folder, is skipped.</li>
-<li>A run's saves are the files directly in its folder ending in .hoi4 or .hoi4.zst: the copies the test runner kept of the game's monthly autosave, named by year and month, such as 2279_04.hoi4.zst. The game's own working folder inside the run (user) is not read.</li>
-<li>A run needs at least two saves to be used. A run whose first save is a file already read, through another path, is read once.</li>
-<li>Every save must be one where the AI plays the watched nation too (the "observe" console command); one that isn't stops the report. Two saves on the same game day also stop it.</li>
-<li>Saves are read in date order. A run's results are kept and reused until any of these changes: its saves (name, size or time written), the tool itself, the mod's common, history and templates folders, its map files, the game's defines or the list of flag files.</li>
-<li>Runs are named by the game years of their first and last saves and their run folder: "2275–2284 run 4" is a run_4 folder whose saves run from 2275 to 2284.</li>
+<li>Every war here comes from test games of Old World Blues where the AI ran every nation and the game was saved once a month.</li>
+<li>Each test game is called a run and has its own number.</li>
+<li>The numbers come from those saves, so anything that started and ended between two saves is missed.</li>
 </ul></details>
 
 <section data-page="results">
 <h2>Who was the most successful</h2>
-<p class="note">Nations rated by how they did against the opponents they actually met, so beating a strong nation counts for more than beating a weak one. 1500 is average, and a 400 point lead means coming out ahead about 91% of the time. Only nations seen in at least two games against at least two opponents, and linked to the others through common opponents, are listed.</p>
+<p class="note">A rating for each nation based on who it actually fought, so beating a strong nation counts for more than beating a weak one. 1500 is average. A nation 400 points ahead of another should come out on top about 91% of the time. A nation only shows up here once it has fought at least two opponents in at least two games.</p>
 <div class="controls"><label>Success at <select id="successMetric"></select></label><label>Wars started in <select id="successPeriod"></select></label></div>
 <p class="note" id="successNote"></p>
 <div id="successList" style="max-height:450px;overflow:auto"></div>
 </section>
 
 <section data-page="results">
-<h2>Strategy benchmark</h2>
+<h2>What counts as expected</h2>
 <div class="controls"><label>Expected result <select id="strategy">
 <option value="base">Material strength</option>
 <option value="historical">Historical strength against other opponents</option>
@@ -117,7 +113,7 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 </section>
 
 <section data-page="forecast">
-<h2>Which forecast to measure against</h2>
+<h2>Which prediction to compare against</h2>
 <div class="controls"><label>Expected result <select id="forecast">
 <option value="full" selected>Full joint: prewar strength, nation ratings, army quality, coalitions and industry</option>
 <option value="material">Joint material: prewar strength and nation ratings</option>
@@ -128,14 +124,14 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 
 <section data-page="forecast">
 <details open><summary>Forecast accuracy on comparable wars</summary>
-<p class="note">How far each forecast was from what happened, as mean squared error, so lower is better. Each game is scored by a forecast fitted without it. The bars show how much the full model improves on prewar strength alone: green to the right where it does better, orange to the left where it does worse. The war filters below apply.</p>
+<p class="note">How far off each prediction was on average, so lower is better. Each game is checked with a prediction made without it. The bars show how much better the full prediction does than going by size alone. Green bars to the right mean it does better and orange bars to the left mean it does worse. The war filters below apply here too.</p>
 <div class="controls"><label><input type="checkbox" id="equalWar" checked> weight each war equally (uncheck to weight each campaign equally)</label></div>
 <div id="btComparison" style="overflow-x:auto"></div></details>
 </section>
 
 <section data-page="both">
 <h2>Which wars to count</h2>
-<p class="note">These filters apply to every chart on this page below them, except the tables the tool works out over all wars ("What each measure adds" and "The selected forecast"). By default they leave out the 5% of wars where one side had over ten times the other's deployed IC, and wars where a side had fewer than 5 divisions, as those say little about how well either side fought. Empty a box for no limit.</p>
+<p class="note">These filters change every chart below them, apart from the two prediction tables near the bottom of the forecasting page. By default they leave out wars where one side was more than ten times bigger than the other, and wars where a side had fewer than 5 divisions, since those don't say much about how well anyone fought. Clear a box to remove that limit.</p>
 <div class="controls">
   <label>Started<span id="yearText" style="min-width:5.6em"></span><span class="years"><input type="range" id="fromYear" step="1"><input type="range" id="toYear" step="1"></span></label>
   <label>Stronger side has at most <input type="number" id="maxRatio" value="10" min="1" step="0.5" style="width:4em"> times the other's deployed IC</label>
@@ -149,13 +145,13 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 
 <section data-page="results">
 <h2>How confident are we in the expected results?</h2>
-<p class="note">Scored against the forecast picked above. A gap closed of 0% means it did no better than calling every war even.</p>
+<p class="note">How often the expected results got it right, using the prediction picked above. A score of 0% means it did no better than calling every war a draw.</p>
 <div id="confidence"></div>
 </section>
 
 <section data-page="results">
 <h2>Who does better than expected</h2>
-<p class="note">For each nation, main battalion type (the battalion type holding the most of its front line before the war), army plan (the army type its AI was set to build), kind of nation (raider, tribal, super mutant and so on, from the mod's nation flags) or infantry line, how many percentage points more of the outcome picked below it got than expected, averaged over its wars, with a 95% interval from how much its wars varied. "Infantry line within each nation" only counts nations that fought under more than one line, and measures each war from that nation's own average, so it compares lines without crediting a line for being picked by stronger nations. Wars within one run share a history, so when they come from few runs the interval is narrower than it should be.</p>
+<p class="note">Pick what to group by and which result to look at. Each bar shows how many points more than expected a group got on average, and the line across it shows the range the true figure most likely falls in. The main battalion type is the one making up most of a side's front line before the war. The army plan is the kind of army its AI was told to build. Kinds of nation, such as raiders, tribals or super mutants, come from the mod's own nation flags. "Infantry line within each nation" only looks at nations that used more than one line, and compares each war with that nation's own average, so a line doesn't look good just because strong nations picked it. Wars in the same game affect each other, so a group whose wars mostly come from one or two games is less certain than its range suggests.</p>
 <div class="controls">
   <label>Outcome <select id="outcome"></select></label>
   <label>Group by <select id="group"><option value="nation">nation</option><option value="army">main battalion type</option><option value="plan">army plan</option><option value="kind">kind of nation</option><option value="line">infantry line</option><option value="within">infantry line within each nation</option></select></label>
@@ -176,27 +172,27 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 </div>
 <p id="lossSummary" class="note"></p>
 <div id="lossChart" style="max-height:480px;overflow:auto"></div>
-<p class="note">Every side that surrendered first, in the wars counted above, by how much more of the outcome picked it got than expected: positive bars mean the loser did better than expected. Days before surrendering is compared with how long sides lasted in other games' wars of a similar balance of deployed IC between declarer and defender (under half, half to double, over double), capped at a year, and wars still going at the last save count up to that save.</p>
+<p class="note">Every side that surrendered first, and how it did against what was expected. A bar to the right means the loser still did better than expected before it fell. For days before surrendering, each side is compared with how long sides lasted in other games' wars with a similar balance of strength, up to a year. A war still going at the end of a test counts up to its last save.</p>
 </section>
 
 <section data-page="results">
 <h2>Absolute military results</h2>
-<p class="note">One row for each side of each war, straight from the saves, with no forecast involved. Casualties and equipment damage are between these two nations only. Divisions and states compare the save before the war with the last save the war was still going, across all of a nation's fronts, so other wars count too. A missing enemy division may have been disbanded rather than destroyed, and one handed to another nation still counts as there. Nations that split, or whose divisions couldn't all be read, are left out of these counts. Gear and staffing are from the first save after the war.</p>
+<p class="note">The plain numbers for each side of each war, taken straight from the saves with no predictions involved. Casualties and equipment damage only count fighting between these two nations. Divisions and states compare the save before the war with the last save while it was still going, so losses on other fronts count too. A division that went missing might have been disbanded rather than destroyed, and one given to another nation still counts. Nations that split apart, or whose divisions couldn't all be read, are left out of those counts. Gear and staffing come from the first save after the war.</p>
 <div class="controls"><label>Nation tag <input id="actualTag" maxlength="3" style="width:5em"></label><label>Opponent <input id="actualFoe" maxlength="3" style="width:5em"></label></div>
-<p class="note">Expected days is how long sides lasted in other games' wars with a similar balance of strength, counting unfinished wars up to their last save, and capped at a year. A plus after the days means no surrender was seen, so the war lasted at least that long. Won and Lost mean one side surrendered before the other; No surrender means neither did while the two were at war, because the war was still going when the test ended or ended without either side surrendering.</p>
+<p class="note">Expected days is how long sides lasted in other games' wars with a similar balance of strength, up to a year. A plus after the days means nobody surrendered, so the war lasted at least that long. Won and Lost mean one side surrendered first. No surrender means neither did, either because the test ended first or because the war ended some other way.</p>
 <div id="actualResults" style="max-height:460px;overflow:auto"></div>
 </section>
 
 <section data-page="forecast">
 <h2>Does strength transfer to new opponents?</h2>
-<p class="note">Whether a nation's strength carries over to opponents it hasn't fought before. Each war counts once. Familiar means the same two nations fought in another game. The first columns compare the full forecast with calling it even, using material strength where the full forecast isn't available. The last columns compare the ratings with and without every war between the two nations, for pairs that met more than once and are still linked through other opponents. Pairs with no such link are counted on their own. Lower mean squared error is better.</p>
+<p class="note">Whether a nation that does well against some opponents also does well against ones it hasn't met before. Familiar means the same two nations fought each other in another game. The first columns compare the full prediction with calling every war a draw. The last columns compare the ratings with and without the wars between those two nations, for pairs that met more than once. Each war counts once, and lower error is better.</p>
 <p id="transferAccuracy" class="note"></p>
 <div id="transfer" style="overflow:auto"></div>
 </section>
 
 <section data-page="results">
 <h2>Biggest rivalries</h2>
-<p class="note">The pairings with the most factories between them, among pairings that fought at least the number of wars set here, counting the wars kept by the filters above. Figures are averages at the save before each war, split by who won, so you can see what the winner had that the loser didn't. A war counts as won when the enemy surrendered first; wars with no surrender either way are listed but left out of the averages. In a coalition war only the two leaders count as a pairing: the two nations that were each other's strongest enemy by deployed IC, so an ally that joined a big war isn't a rival of the other side. The rows marked with allies add each leader's allies in that war to its own figures.</p>
+<p class="note">The biggest nations that fought each other most often. The numbers are averages from just before each war, split by who won, so you can see what the winner had that the loser didn't. A war counts as won when the other side surrendered first. Wars where nobody surrendered are listed but left out of the averages. When several nations fought on each side, only the two leaders count as rivals, meaning the two nations that were each other's biggest enemy. The rows marked with allies add each leader's allies in that war to its own numbers.</p>
 <div class="controls"><label>Show the top <input type="number" id="rivalCount" value="3" min="1" style="width:4em"> pairings</label><label>involving nation tag <input id="rivalTag" maxlength="3" style="width:4em"></label><label>At least <input type="number" id="rivalMin" value="5" min="1" style="width:4em"> wars together</label></div>
 <p class="note" id="rivalSummary"></p>
 <div id="rivals"></div>
@@ -204,40 +200,40 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 
 <section data-page="results">
 <h2>What the armies were made of</h2>
-<p class="note">Each side's army at the save before the war, by battalion type: its share of the front-line combat width, and its share of the IC deployed in the army's divisions. The IC is the equipment each division actually held, at what each version costs, given to the battalions and support companies that need that equipment in proportion to how much of it each needs. So expensive battalions such as power armour or behemoths take a bigger share of the IC than of the line, and missing equipment counts for nothing. Counts the wars kept by the filters above.</p>
+<p class="note">What each side's army was made of just before the war, by battalion type. Of the line is how much of the front line a type took up. Of the IC is how much of the army's equipment value it held, counting only equipment the divisions actually had. That's why expensive units like power armour or behemoths take a bigger share of the IC than of the line.</p>
 <div class="controls"><label>Overperformance in <select id="mixOutcome"></select></label><label>At least <input type="number" id="mixMin" value="10" min="1" style="width:4em"> sides</label></div>
 <h3>By main battalion type</h3>
-<p class="note">Sides grouped by the battalion type holding the most of their line. "Of the line" and "of the IC" are how much of the army that type made up, on average.</p>
+<p class="note">Sides grouped by the battalion type that made up most of their front line, with how much of the army that type was on average.</p>
 <div id="mixMain" style="overflow:auto"></div>
 <h3>Every battalion type</h3>
-<p class="note">How much of all the front line and all the IC fielded across these sides each type took, and how the sides that leaned on it did: the average overperformance of sides where it held at least a quarter of the line.</p>
+<p class="note">How much of all the front line and equipment value each battalion type made up across every side, and how the sides that relied on it did. That last figure is the average overperformance of sides where the type made up at least a quarter of the line.</p>
 <div id="mixAll" style="max-height:450px;overflow:auto"></div>
 <h3>Kind against kind</h3>
-<p class="note">Wars between kinds of nation, from the mod's nation flags such as raider, tribal or super mutant, from the first kind's side. A nation can have more than one kind; each combination counts as its own kind here.</p>
+<p class="note">Wars between different kinds of nation, such as raiders, tribals or super mutants, seen from the first kind's side. A nation can be more than one kind, and each mix counts as a kind of its own here.</p>
 <div id="mixKinds" style="max-height:450px;overflow:auto"></div>
 </section>
 
 <section data-page="forecast">
 <h2>Equipment sustainability</h2>
-<p class="note">Each run is scored by rates worked out from the other runs, and each column adds one more thing the rate depends on. Lower is better: mean squared error weighted by IC, times a million. Gain is how much better the last column does than one rate for everything. Whether a division moved is only known once the month is over, so none of this goes into the forecasts.</p>
+<p class="note">How well the expected monthly equipment losses match what really happened. Each run is checked against loss rates worked out from the other runs, and each column takes one more thing into account, such as whether the division fought or the terrain it was in. Lower is better. Gain is how much better the last column does than one rate for everything. None of this goes into the predictions, since some of it is only known once the month is over.</p>
 <div id="depletionFit"></div>
 </section>
 
 <section data-page="forecast">
 <h2>Nation ratings from head-to-head results</h2>
-<p class="note">A Bradley–Terry rating: each nation gets one score, fitted so the gap between two scores gives the share each side is expected to take of a war between them. Nations are grouped by who is linked to whom through common opponents, so only compare scores within a group. 1500 is the middle, and a 400 point lead means an expected share of about 91%. Each war counts once, and periods go by the year a war began. These controls only change this chart.</p>
+<p class="note">Each nation gets one score, set so the gap between two scores tells you how a war between them should go. 1500 is the middle, and a nation 400 points ahead should take about 91% of a war. Nations are grouped by who has fought whom, so only compare scores within the same group. Periods go by the year a war started, and these controls only change this chart. The method is called Bradley–Terry, for anyone who wants to look it up.</p>
 <div class="controls"><label>Rating <select id="btMetric"></select></label><label>Period <select id="btPeriod"></select></label><label><input type="checkbox" id="btSingle"> Single opponent throughout</label><label><input type="checkbox" id="btSupport" checked> At least two games and two opponents</label></div>
 <p id="btSummary" class="note"></p>
-<p class="note">Evidence warns when a nation has fewer than three opponents or games, or a range over 100 points. The range is how far its score moves when each game is left out in turn, so it shows how much a score rests on one game. It isn't a confidence interval, and leaving a game out can split a group. Lower prediction error is better.</p>
+<p class="note">Evidence warns when a nation has fewer than three opponents or games, or a range over 100 points. The range is how far its score moves when each game is left out in turn, so a wide range means the score leans heavily on one game. Lower prediction error is better.</p>
 <div style="max-height:450px;overflow:auto" id="btRanks"></div>
 </section>
 
 <section data-page="forecast">
-<h2>Which army qualities predict overperformance?</h2><p class="note">The full model already takes these qualities into account, so with it picked the charts only show what is left over. Pick joint material to see how army quality relates to results before that.</p>
-<p class="note">Each dot is one side of a war. Across: how much better that side's army was than the enemy's, by the measure picked below. Up: how many percentage points more of the outcome it got than expected. The line is the least-squares fit, and r is the correlation between the two.</p>
+<h2>Which army qualities predict overperformance?</h2><p class="note">The full prediction already allows for army quality, so with it picked these charts only show what's left over. Pick joint material to see how army quality lines up with results on its own.</p>
+<p class="note">Each dot is one side of a war. Further right means its army was better than the enemy's by the measure picked below, and higher up means it got more than expected. The line shows the overall trend, and r shows how closely the two go together, from 0 for not at all to 1 for perfectly.</p>
 <div class="controls">
   <label>Army quality measure <select id="quality"></select></label>
-  <label><input type="checkbox" id="fresh" checked> only wars that started at most 31 days after a save, so the armies were measured close to the start</label>
+  <label><input type="checkbox" id="fresh" checked> only wars that started within a month of a save, so the armies were measured close to the start</label>
 </div>
 <p class="note" id="qualityNote"></p>
 <div class="grid" id="scatter"></div>
@@ -248,17 +244,17 @@ addEventListener('error', e => { const box = document.getElementById('loading');
 <p class="note" id="terrainNote"></p>
 <div id="terrainTable"></div>
 <h2>What each measure adds to the forecast</h2>
-<p class="note">One forecast of each outcome from who declared the war, the two sides' sizes and terrain, and another with every army quality measure added, both scored on games the fit never saw. Each bar is how much worse the second forecast gets when that one measure is left out again: the longer the bar, the more that measure tells you that the others don't. A measure that mostly repeats another one gets a short bar even if it lines up well with the outcome on its own. A bar below zero means the forecast does better without it.</p>
+<p class="note">This starts with a prediction based on who declared and the size of the two sides, then adds every army quality measure. Each bar shows how much worse the prediction gets when one measure is taken back out, so a longer bar means that measure tells you something the others don't. A measure that mostly repeats another gets a short bar even if it matters. A bar below zero means the prediction is better without it. Every prediction here is checked on games it wasn't built from.</p>
 <div class="controls"><label>Outcome <select id="addOutcome"></select></label></div>
 <p class="note" id="addSummary"></p>
 <div id="adds"></div>
 <details><summary>Table</summary><div id="addsTable"></div></details>
 <h3>The selected forecast</h3>
-<p class="note">For each outcome, the forecast keeps only the measures that make it better on the wars that say most about strategy: the stronger side's deployed IC at most twice the other's, and not over within a month. Measures are left out one at a time, each time the one whose leaving out helps most, until leaving out any other would make it worse. Later wars can count for more in the fit: each year after the first counts the "per year" factor more than the one before, picked by the same test. Choosing measures and scoring them on the same games flatters the result, so "checked" chooses them on half the games and scores them on the other half; that is the number to trust. All errors are mean squared errors on games the fit never saw, lower is better.</p>
+<p class="note">For each result, the prediction only keeps the measures that actually help on fairly even wars, where neither side was more than twice the size of the other and the war lasted over a month. Measures are dropped one at a time, always the one whose removal helps most, until dropping any more would make it worse. More recent wars can count for more, by the per year factor. Picking measures and checking them on the same games makes the result look better than it is, so Checked picks them on half the games and tests them on the other half. That's the number to trust. Lower error is better.</p>
 <div id="selectedTable" style="overflow-x:auto"></div>
 
 <h2>How well the expectation matches what happened</h2>
-<p class="note">Every side of every war, grouped by its expected share of the outcome in steps of 10%, against the average share it actually got. Dots on the dashed diagonal mean the expectation is right on average, and dots above it mean sides got more than expected.</p>
+<p class="note">Every side of every war, grouped by what it was expected to get in steps of 10%, against what it really got on average. Dots on the dashed line mean the predictions are right on average. Dots above the line mean sides did better than predicted.</p>
 <div class="grid" id="calibration"></div>
 </section>
 
@@ -272,7 +268,7 @@ document.title = $id('title').textContent = PAGE === 'forecast' ? 'Overperforman
 function $id(id) { return document.getElementById(id); }
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 1) => (v >= 0 ? '+' : '') + v.toFixed(d);
-$('terrainNote').textContent = `Complete prewar borders for ${DATA.known} of ${DATA.wars} wars. Each province counts once per side. The model compares attack penalties on the two sides and tests whether difficult terrain affects the declarer. Positive gains mean lower error with terrain. These results use all runs and raw outcomes before shrinkage.`;
+$('terrainNote').textContent = `The full border before the war is known for ${DATA.known} of ${DATA.wars} wars. This checks whether knowing the terrain along the border, and how hard it is to attack across, makes the prediction better. A positive gain means it does.`;
 $('terrainTable').innerHTML = '<table><thead><tr><th>Outcome</th><th>Wars</th><th>Sizes and declarer</th><th>With terrain</th><th>Gain in MSE</th></tr></thead><tbody>' + DATA.terrain.map((r,i)=> r ? `<tr><td>${DATA.outcomes[i]}</td><td>${r[0]}</td><td>${r[1].toFixed(6)}</td><td>${r[2].toFixed(6)}</td><td>${fmt(r[1]-r[2],6)}</td></tr>` : '').join('') + '</tbody></table>';
 const tip = $('tip');
 function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; const w = tip.offsetWidth; let x = e.clientX + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
@@ -291,8 +287,7 @@ function counted() {
 }
 const named = t => DATA.names[t] ? `${DATA.names[t]} (${t})` : t;
 function runLabel(i) {
-  const found = (DATA.runLabels || [])[i];
-  return found ? `${found[0]}–${found[1]} run ${found[2]}` : `run ${i + 1}`;
+  return `run ${i + 1}`;
 }
 const flagUrls = {};
 function flagUrl(t) {
@@ -309,10 +304,10 @@ const nameHtml = t => flagImg(t) + esc(named(t));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 const btHelp = {
-  'Strategic':'Who surrendered first, excluding unresolved or simultaneous outcomes. Higher ratings favor surviving.',
-  'Combat':'Share of recorded casualties inflicted.',
-  'Manpower efficiency':'Casualties inflicted per deployed soldier compared with the opponent.',
-  'Equipment efficiency':'Equipment damage score per IC on the front with the opponent, compared with the opponent.'
+  'Strategic':'Rated on who surrendered first. Wars where nobody surrendered, or both did on the same day, are left out.',
+  'Combat':'Rated on the share of casualties each side inflicted.',
+  'Manpower efficiency':'Rated on casualties inflicted for each soldier in the field, against the opponent.',
+  'Equipment efficiency':'Rated on equipment damage dealt for each point of IC in the field, against the opponent.'
 };
 for (const [id,key] of [['btMetric','metric'],['btPeriod','period']]) {
   for (const v of new Set(DATA.ratings.map(t=>t[key]))) $(id).add(new Option(v,v));
@@ -321,8 +316,8 @@ function drawRatings(){
   const t=DATA.ratings.find(t=>t.metric===$('btMetric').value && t.period===$('btPeriod').value && t.single===$('btSingle').checked);
   $('btRanks').innerHTML='';
   if(!t){$('btSummary').textContent='No eligible comparisons.';return;}
-  const stats=t.errors ? 'Equal-game mean squared error for even odds, prewar strength and rating respectively is '+t.errors.map(x=>x.toFixed(5)).join(', ')+'.' : 'No connected held-out comparisons.';
-  $('btSummary').textContent=btHelp[t.metric]+' '+t.wars+' wars. '+t.covered+' held-out comparisons connected across '+t.folds+' games. '+stats;
+  const stats=t.errors ? 'Average error, counting each game equally, is '+t.errors[0].toFixed(5)+' for calling every war a draw, '+t.errors[1].toFixed(5)+' going by size and '+t.errors[2].toFixed(5)+' going by these ratings.' : 'No predictions could be checked.';
+  $('btSummary').textContent=btHelp[t.metric]+' '+t.wars+' wars. '+t.covered+' predictions checked across '+t.folds+' games. '+stats;
   const rows=t.rows.filter(r=>!$('btSupport').checked || (r.runs>=2 && r.foes>=2));
   $('btRanks').innerHTML=rows.length ? '<table><thead><tr><th>Group</th><th>Nation</th><th>Rating</th><th>Leave-one-out range</th><th>Wars</th><th>Opponents</th><th>Top opponent share</th><th>Games</th><th>Evidence</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${r.group+1} (${r.size} nations)</td><td>${nameHtml(r.tag)}</td><td>${r.score}</td><td>${r.range?r.range.join(' – '):'—'}</td><td>${r.wars}</td><td>${r.foes}</td><td>${Math.round(100*r.most/r.wars)}%</td><td>${r.runs}</td><td>${r.most*2>r.wars?'One opponent dominates':r.foes<3?'Few opponents':r.runs<3?'Few games':r.range&&r.range[1]-r.range[0]>100?'Sensitive':'Broader sample'}</td></tr>`).join('')+'</tbody></table>' : 'No nations meet the support filter.';
 }
@@ -339,7 +334,7 @@ function drawSuccess() {
   for (const r of supported) counts.set(r.group, (counts.get(r.group) || 0) + 1);
   const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const list = supported.filter(r => r.group === main).sort((a, b) => b.score - a.score);
-  $('successNote').textContent = `${list.length} nations from ${t.wars} wars.` + (supported.length > list.length ? ` ${supported.length - list.length} more never met this group's nations through common opponents, so they can't be compared and are left out.` : '');
+  $('successNote').textContent = `${list.length} nations from ${t.wars} wars.` + (supported.length > list.length ? ` ${supported.length - list.length} more never fought anyone this group fought, so there's no fair way to compare them and they're left out.` : '');
   $('successList').innerHTML = '<table><tr><th>rank</th><th>nation</th><th>rating</th><th>wars</th><th>opponents</th></tr>' + list.map((r, i) => `<tr><td>${i + 1}</td><td>${nameHtml(r.tag)}</td><td>${r.score}</td><td>${r.wars}</td><td>${r.foes}</td></tr>`).join('') + '</table>';
 }
 ['successMetric', 'successPeriod'].forEach(id => $(id).addEventListener('change', drawSuccess));
@@ -363,10 +358,10 @@ function drawDepletion(checks) {
   }
   const average = checks[0][1].map((_, j) => checks.reduce((sum, [, errors]) => sum + errors[j], 0) / checks.length);
   const row = ([run, errors]) => {
-    const gain = errors[0] - errors[5];
+    const gain = errors[0] - errors[errors.length - 1];
     return `<tr><td>${typeof run === 'number' ? runLabel(run - 1) : run}</td>${errors.map(v => `<td>${v.toFixed(2)}</td>`).join('')}<td>${gain > 0 ? '+' : ''}${gain.toFixed(2)}</td></tr>`;
   };
-  box.innerHTML = `<table><thead><tr><th>Run</th><th>Pooled</th><th>Equipment type</th><th>Movement</th><th>Rough terrain</th><th>Reliability</th><th>Specific terrain</th><th>Gain</th></tr></thead><tbody>${checks.map(row).join('')}</tbody><tfoot>${row(['Mean', average])}</tfoot></table>`;
+  box.innerHTML = `<table><thead><tr><th>Run</th><th>Pooled</th><th>Equipment type</th><th>Fought</th><th>Movement</th><th>Terrain group</th><th>Reliability</th><th>Specific terrain</th><th>Gain</th></tr></thead><tbody>${checks.map(row).join('')}</tbody><tfoot>${row(['Mean', average])}</tfoot></table>`;
 }
 drawDepletion(DATA.depletion);
 
@@ -425,9 +420,9 @@ function timelineBox(p, A, B, index, side, result) {
   timelineWars[index] = { wars, A, B, side };
   const left = p.wars.length - wars.length;
   const skipped = left ? ` ${left} of the ${p.wars.length} wars ${left === 1 ? 'is' : 'are'} left out, as ${left === 1 ? 'it was' : 'they were'} over within a couple of months or ${left === 1 ? 'its' : 'their'} run only kept a save each year.` : '';
-  if (!wars.length) return `<h4>Month by month</h4><p class="note">None of these wars has a save each month for long enough to chart.${skipped}</p>`;
+  if (!wars.length) return `<h4>Month by month</h4><p class="note">None of these wars has monthly saves for long enough to chart.${skipped}</p>`;
   const options = wars.map((r, i) => { const w = result(r); return `<option value="${i}">${r.year}, ${runLabel(r.run)}: ${w === 'A' ? esc(named(A)) + ' won' : w === 'B' ? esc(named(B)) + ' won' : 'no surrender'}, ${Math.round(r.timeline[r.timeline.length - 1][0] / 30.4)} months</option>`; }).join('');
-  return `<h4>Month by month</h4><p class="note">One point for each month, from the monthly saves, which are the finest the game keeps, longest war first. Each measure has its own scale, on one shared time axis. Below them, every other nation at war with each side's enemy while this war ran, from the first to the last month it was seen at war; a nation fighting that enemy in a separate war counts too, as the save doesn't say which war a nation joined.${skipped}</p><div class="controls"><label>War <select class="timelinePick" data-p="${index}">${options}</select></label><label>View <select class="timelineView" data-p="${index}"><option value="combat">Combat</option><option value="sustain">Sustainability</option></select></label>` +
+  return `<h4>Month by month</h4><p class="note">Each point is one month, and the longest war is listed first. Each chart has its own scale, but they all share the same timeline. Underneath, the bars show every other nation fighting each side's enemy and when. Solid bars are nations in the same faction as that side, and they're what With allies adds in. Dashed bars are nations fighting the same enemy in a war of their own. A nation in no faction always counts as fighting its own war, since the saves don't say which war a nation joined.${skipped}</p><div class="controls"><label>War <select class="timelinePick" data-p="${index}">${options}</select></label><label>View <select class="timelineView" data-p="${index}"><option value="combat">Combat</option><option value="sustain">Sustainability</option></select></label><label>Sides <select class="timelineAllies" data-p="${index}"><option value="alone">Each side alone</option><option value="allied">With allies</option></select></label>` +
     `<span class="legend"><span class="key" style="background:var(--series-1)"></span>${nameHtml(A)}</span><span class="legend"><span class="key" style="background:var(--series-2)"></span>${nameHtml(B)}</span></div>` +
     `<div class="timelines" id="timeline${index}"></div>`;
 }
@@ -456,8 +451,13 @@ function drawTimeline(index) {
   const { wars, side } = timelineWars[index], r = wars[+pick.value];
   const a = side(r), b = 1 - a;
   const sustain = document.querySelector(`.timelineView[data-p="${index}"]`).value === 'sustain';
-  const points = r.timeline.map((point, i) => {
-    const pair = r.sustain[i];
+  const alliesPick = document.querySelector(`.timelineAllies[data-p="${index}"]`), hasAllies = !!(r.timelineAllied && r.timelineAllied.length);
+  alliesPick.disabled = !hasAllies;
+  alliesPick.title = hasAllies ? '' : 'Neither side had faction allies in this war';
+  const allied = hasAllies && alliesPick.value === 'allied';
+  const timeline = allied ? r.timelineAllied : r.timeline, sustainData = allied ? r.sustainAllied : r.sustain;
+  const points = timeline.map((point, i) => {
+    const pair = sustainData[i];
     return [...point, ...pair[0].flatMap((v, j) => [v, pair[1][j]])];
   });
   const series = sustain ? [
@@ -466,8 +466,8 @@ function drawTimeline(index) {
     ['Stockpile IC, all recognized equipment', 13], ['Measured production at base speed (IC per 30 days)', 15],
     ['Observed monthly depletion (IC)', 17], ['Expected monthly depletion from other runs (IC)', 19],
     ['Matched equipment at start of interval (IC)', 21]
-  ].filter(([, k]) => points.some(p => p[k] != null || p[k + 1] != null)) : [['deployed IC', 1], ['Manpower in the field', 25], ['casualties inflicted, running total', 3], ['equipment damage dealt, running total', 5], ['provinces captured from the other, running total', 7]];
-  const members = (r.members || [[], []]).flatMap((list, s) => list.map(([tag, from, to]) => ({ tag, from, to, side: s === 0 ? a : b }))).sort((x, y) => (x.side === a ? 0 : 1) - (y.side === a ? 0 : 1) || x.from - y.from);
+  ].filter(([, k]) => points.some(p => p[k] != null || p[k + 1] != null)) : [['deployed IC', 1], ['Manpower in the field', 25], ['casualties inflicted', 3], ['equipment damage dealt', 5], ['provinces captured from the other', 7]];
+  const members = (r.members || [[], []]).flatMap((list, s) => list.map(([tag, from, to, main]) => ({ tag, from, to, main: !!main, side: s }))).sort((x, y) => (x.side === a ? 0 : 1) - (y.side === a ? 0 : 1) || (y.main - x.main) || x.from - y.from);
   const w = 900, panel = 140, gap = 28, lane = 17, m = { l: 64, r: 16, t: 18, b: 34 };
   const strip = members.length ? 30 + members.length * lane : 0;
   const plotBottom = m.t + series.length * (panel + gap) - gap, h = plotBottom + strip + m.b;
@@ -493,11 +493,11 @@ function drawTimeline(index) {
     }
   });
   if (members.length) {
-    svg += `<text x="${m.l}" y="${plotBottom + 22}" style="fill:var(--text-primary)">coalition members, from first to last month seen at war with the other side</text>`;
+    svg += `<text x="${m.l}" y="${plotBottom + 22}" style="fill:var(--text-primary)">others at war with each side's enemy, from first to last month seen: solid in the same faction, dashed in their own war</text>`;
     members.forEach((n, i) => {
       const y0 = plotBottom + 30 + i * lane, x0 = x(n.from), x1 = Math.max(x(n.to), x0 + 4), color = n.side === a ? 'var(--series-1)' : 'var(--series-2)';
       const flag = flagUrl(n.tag), label = `${n.tag}${DATA.names[n.tag] ? ' ' + DATA.names[n.tag] : ''}`;
-      svg += `<rect x="${x0}" y="${y0 + 2}" width="${x1 - x0}" height="${lane - 5}" rx="3" fill="${color}" fill-opacity="0.35" stroke="${color}"/>`;
+      svg += `<rect x="${x0}" y="${y0 + 2}" width="${x1 - x0}" height="${lane - 5}" rx="3" fill="${color}" fill-opacity="${n.main ? 0.35 : 0.08}" stroke="${color}"${n.main ? '' : ' stroke-dasharray="4 3"'}/>`;
       const inside = x1 - x0 > 150, lx = inside ? x0 + 5 : x1 + 5;
       if (flag) svg += `<image href="${flag}" x="${lx}" y="${y0 + 3}" width="16" height="10"/>`;
       svg += `<text x="${lx + (flag ? 20 : 0)}" y="${y0 + 12}" style="fill:var(--text-primary)">${esc(label)}</text>`;
@@ -507,21 +507,22 @@ function drawTimeline(index) {
   for (let mo = 0; mo <= months + 1e-9; mo += step) svg += `<text x="${x(mo * 30.4)}" y="${h - m.b + 16}" text-anchor="middle">${mo}</text>`;
   svg += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">months since the war began</text>`;
   svg += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${h - m.b}" stroke="var(--text-secondary)" visibility="hidden"/><rect class="hit" x="${m.l}" y="${m.t}" width="${w - m.l - m.r}" height="${h - m.t - m.b}" fill="transparent"/></svg>`;
-  const note = sustain ? `<p class="note">Available manpower is the pools of the nation's own states added up, and training the soldiers already given to land divisions in the queue. Both cover the whole nation, other fronts included. Production uses each line's efficiency from the save, before output bonuses. Stock can include equipment the army can't use. Depletion is how much equipment the same divisions lost over a month, in plains, desert, hills and mountains: new equipment arriving can hide losses, and equipment handed over can look like one. A gap is a month without a save.</p>` : '';
+  const note = sustain ? `<p class="note">Available manpower is everything left in the nation's own states, and training is soldiers already assigned to new divisions. Both count the whole nation, other fronts included. Production is what its factories were making, before output bonuses. Stock can include equipment the army can't use. Depletion is how much equipment the same divisions lost over the month, in battle or not, leaving out divisions at sea. New equipment arriving can hide some losses, and equipment handed over can look like a loss. Expected depletion is what similar divisions lost in other runs, matching the equipment, whether they fought, whether they moved and the terrain. A gap means there was no save a month earlier to compare with.</p>` : '';
   box.innerHTML = note + svg;
   const el = box.querySelector('svg'), cross = el.querySelector('.cross');
   el.addEventListener('mousemove', e => {
     const rect = el.getBoundingClientRect(), d = ((e.clientX - rect.left) * w / rect.width - m.l) / (w - m.l - m.r) * lastDay;
     const p = points.reduce((best, q) => Math.abs(q[0] - d) < Math.abs(best[0] - d) ? q : best);
     cross.setAttribute('x1', x(p[0])); cross.setAttribute('x2', x(p[0])); cross.setAttribute('visibility', 'visible');
-    const rows = series.map(([label, k]) => `<tr><td>${label.replace(', running total', '')}</td><td>${p[k + a] == null ? '-' : p[k + a].toLocaleString(undefined, {maximumFractionDigits: 2})}</td><td>${p[k + b] == null ? '-' : p[k + b].toLocaleString(undefined, {maximumFractionDigits: 2})}</td></tr>`).join('');
-    const inWar = s => members.filter(n => n.side === s && n.from <= p[0] && n.to >= p[0]).map(n => esc(n.tag)).join(', ') || 'none';
-    const allies = members.length ? `<tr><td>allies at war</td><td style="white-space:normal;max-width:160px">${inWar(a)}</td><td style="white-space:normal;max-width:160px">${inWar(b)}</td></tr>` : '';
-    showTip(e, `<b>Month ${Math.round(p[0] / 30.4)}</b><table><tr><th></th><th>${flagImg(r.t[a])}${esc(r.t[a])}</th><th>${flagImg(r.t[b])}${esc(r.t[b])}</th></tr>${rows}${allies}</table>`);
+    const rows = series.map(([label, k]) => `<tr><td>${label.replace('', '')}</td><td>${p[k + a] == null ? '-' : p[k + a].toLocaleString(undefined, {maximumFractionDigits: 2})}</td><td>${p[k + b] == null ? '-' : p[k + b].toLocaleString(undefined, {maximumFractionDigits: 2})}</td></tr>`).join('');
+    const inWar = (s, main) => members.filter(n => n.side === s && n.main === main && n.from <= p[0] && n.to >= p[0]).map(n => esc(n.tag)).join(', ') || 'none';
+    const cell = text => `<td style="white-space:normal;max-width:160px">${text}</td>`;
+    const allies = members.length ? `<tr><td>faction allies at war</td>${cell(inWar(a, true))}${cell(inWar(b, true))}</tr><tr><td>in their own war</td>${cell(inWar(a, false))}${cell(inWar(b, false))}</tr>` : '';
+    showTip(e, `<b>Month ${Math.round(p[0] / 30.4)}${allied ? ', with allies' : ''}</b><table><tr><th></th><th>${flagImg(r.t[a])}${esc(r.t[a])}</th><th>${flagImg(r.t[b])}${esc(r.t[b])}</th></tr>${rows}${allies}</table>`);
   });
   el.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
 }
-$('rivals').addEventListener('input', e => { if (e.target.matches('.timelinePick, .timelineView')) drawTimeline(+e.target.dataset.p); });
+$('rivals').addEventListener('input', e => { if (e.target.matches('.timelinePick, .timelineView, .timelineAllies')) drawTimeline(+e.target.dataset.p); });
 function unitName(u) { return u ? u.replace(/_/g, ' ') : '-'; }
 function kindName(k) { return !k ? '-' : k.split('+').map(s => s.replace(/^is_/, '').replace(/_/g, ' ')).join(' + '); }
 function pct(v) { return v == null || !isFinite(v) ? '-' : (100 * v).toFixed(0) + '%'; }
@@ -573,7 +574,7 @@ function drawMix() {
     }).join('') + '</table>';
 }
 ['mixOutcome', 'mixMin'].forEach(id => $(id).addEventListener('input', drawMix));
-$('intro').textContent = PAGE === 'forecast' ? `How the expected results on the overperformance page are built and checked, from ${DATA.wars} wars between AI nations in ${DATA.runs} games: which forecast to measure against, how accurate each one is, and which measures earn their place in it. Hover over a chart title for its formula.` : `${DATA.wars} wars between AI nations in ${DATA.runs} games. Overperformance is how much more of an outcome a side got than expected, in percentage points; how the expectation is built is on the forecasting page. Hover over a chart title for its formula.`;
+$('intro').textContent = PAGE === 'forecast' ? `This page shows how the expected results on the main report are worked out, using ${DATA.wars} wars from ${DATA.runs} test games. It compares different ways of predicting a war and checks how often each one got it right. Hover over a chart title to see exactly how it's worked out.` : `This report looks at ${DATA.wars} wars the AI fought against itself in ${DATA.runs} test games. For each war it works out what each side should have got, going by how big and how well equipped the two sides were, then checks what really happened. A nation that keeps beating the odds is doing something right, and one that keeps falling short is worth a closer look. Overperformance is that difference in points, so +5 means a side got 5% more of the result than expected. IC is what an army's equipment cost to produce, which is a rough measure of how much the army is worth. Hover over a chart title to see exactly how it's worked out.`;
 function chooseForecast(){
   const key=PAGE==='forecast'?$('forecast').value:$('strategy').value;
   for(const r of DATA.rows){
@@ -581,12 +582,12 @@ function chooseForecast(){
     r.e=r.check.map((c,o)=>key==='historical'?c?.historical??null:key==='base'?c?.pre??null:r.pred[o]?.[key]??(key==='full'?c?.pre??null:null));
   }
   const text={
-    historical:'Bradley-Terry uses results against other opponents only. The entire campaign and all earlier or later encounters between these tags are excluded. Unconnected opponents have no estimate.',
-    base:'Material strength uses the declarer, deployed manpower, active military factories, divisions, deployed IC and border terrain, with adjustments for other fronts. It excludes nation identity and army quality. Disconnected pairs are included.',
-    full:'Nation strengths and all prewar factors are fitted together. Army inputs include equipment, technology, doctrines, ideas, simulated matchups, readiness, upgrades and frontage. Economic inputs include healthy civilian and military factories, state manpower pools, inventory IC, efficiency-weighted production capacity and construction staffing. Missing quality values are treated as even. Use the material model to investigate the contribution of army quality itself.',
-    material:'Nation strengths are fitted simultaneously with the declarer, deployed manpower, active military factories, divisions, deployed IC and border terrain.',
+    historical:'Predicts each war from how the two nations did against everyone else, leaving out every war between these two. Nations with no opponents in common get no prediction.',
+    base:'Predicts each war from the size of the two sides. That means who declared, manpower in the field, military factories, divisions, IC and the terrain along the border, allowing for other fronts. It ignores which nation it is and how good its army is.',
+    full:'Predicts each war from everything known before it started. That covers each nation\'s track record and size, how good its army was (equipment, technology, doctrines, national spirits, simulated battles, readiness and recent upgrades), how its border was held, its allies and its economy. Anything unknown counts as even. Pick the joint material prediction to see how much army quality matters by itself.',
+    material:'Predicts each war from each nation\'s track record together with who declared, manpower in the field, military factories, divisions, IC and border terrain.',
   };
-  const note = text[key] + ' Each fit excludes the evaluated campaign.' + (key==='full' ? ' Unconnected opponents use the material baseline.' : '');
+  const note = text[key] + ' A war is never used to make its own prediction.' + (key==='full' ? ' Nations with no opponents in common fall back to the size of the two sides.' : '');
   $('forecastNote').textContent = $('strategyNote').textContent = note;
 }
 function compareForecasts(){
@@ -669,26 +670,26 @@ function drawScatter() {
   $('scatter').innerHTML = html;
   $('scatter').querySelectorAll('circle').forEach(c => {
     const [o, i] = c.dataset.p.split(':').map(Number), p = handlers[o][i], r = p[2];
-    c.addEventListener('mousemove', e => showTip(e, `<b>${nameHtml(r.t[0])}</b> against ${nameHtml(r.t[1])}${r.started ? ' (started it)' : ''}<br>quality ${fmt(p[0], 2)}<br>${esc(DATA.outcomes[o])}: ${(100 * r.o[o]).toFixed(0)}% vs ${(100 * r.e[o]).toFixed(0)}% expected (${fmt(p[1])}%)${r.pred[o] ? `<br>Held-out ratings ${r.pred[o].elo.join(' vs ')}<br>Prewar ${(100*r.pred[o].pre).toFixed(1)}%<br>Historical ${r.check[o]?.historical == null ? 'unconnected' : (100*r.check[o].historical).toFixed(1)+'%'}<br>Full joint ${(100*r.pred[o].full).toFixed(1)}%<br>Full model log odds<br>${r.pred[o].parts.map((v,i)=>['Material and terrain','Army and front','Economy','Nation difference'][i]+' '+fmt(v,2)).join('<br>')}` : ''}<br>${runLabel(r.run)}`));
+    c.addEventListener('mousemove', e => showTip(e, `<b>${nameHtml(r.t[0])}</b> against ${nameHtml(r.t[1])}${r.started ? ' (started it)' : ''}<br>quality ${fmt(p[0], 2)}<br>${esc(DATA.outcomes[o])}: ${(100 * r.o[o]).toFixed(0)}% vs ${(100 * r.e[o]).toFixed(0)}% expected (${fmt(p[1])}%)${r.pred[o] ? `<br>Held-out ratings ${r.pred[o].elo.join(' vs ')}<br>Prewar ${(100*r.pred[o].pre).toFixed(1)}%<br>Historical ${r.check[o]?.historical == null ? 'unconnected' : (100*r.check[o].historical).toFixed(1)+'%'}<br>Full joint ${(100*r.pred[o].full).toFixed(1)}%<br>What the full prediction is made of<br>${r.pred[o].parts.map((v,i)=>['Material and terrain','Army and front','Economy','Nation difference'][i]+' '+fmt(v,2)).join('<br>')}` : ''}<br>${runLabel(r.run)}`));
     c.addEventListener('mouseleave', hideTip);
   });
 }
 
 function outlierText(g) {
-  if (!g.outliers.length) return 'No war more than two standard deviations from the average<br>';
+  if (!g.outliers.length) return 'No war stands out far from the rest<br>';
   const shown = g.outliers.slice(0, 6).map(({ r, v }) => `${fmt(v, 0)}%: ${esc(named(r.t[0]))} against ${esc(named(r.t[1]))}, ${r.year}, ${runLabel(r.run)}`);
   const more = g.outliers.length - shown.length;
-  return `Outliers, over two standard deviations from the average:<br>${shown.join('<br>')}${more > 0 ? `<br>and ${more} more` : ''}<br>`;
+  return `Wars far from the rest<br>${shown.join('<br>')}${more > 0 ? `<br>and ${more} more` : ''}<br>`;
 }
 function absolute(r, o) {
-  const [mine, theirs] = r.dealt, front = r.against && r.against[0][0];
+  const [mine, theirs] = r.dealt, deployed = r.deployed && r.deployed[0];
   if (o === 0) return mine[1];
-  if (o === 1) return mine[1] != null && front ? mine[1] / front : null;
+  if (o === 1) return mine[1] != null && deployed ? mine[1] / deployed : null;
   if (o === 2) return mine[0] != null && theirs[0] ? mine[0] / theirs[0] : null;
   if (o === 3) return mine[0] != null && r.sizes[0][2] > 0 ? 1000 * mine[0] / r.sizes[0][2] : null;
   return null;
 }
-const absoluteUnit = ['equipment damage dealt', 'equipment damage per front IC', 'casualties inflicted per casualty taken', 'casualties inflicted per 1,000 men deployed'];
+const absoluteUnit = ['equipment damage dealt', 'equipment damage per deployed IC', 'casualties inflicted per casualty taken', 'casualties inflicted per 1,000 men deployed'];
 function spread(values, show) {
   const v = values.filter(x => x != null && isFinite(x)).sort((a, b) => a - b);
   if (!v.length) return null;
@@ -845,7 +846,7 @@ function drawLosses(){
  }
  points.sort((a,b)=>b.gain-a.gain);
  const positive=points.filter(p=>p.gain>0).length;
- $('lossSummary').textContent=`${positive} of ${points.length} defeats did better than expected${time ? "" : ", including "+points.filter(p=>p.gain>=10).length+" by at least 10 percentage points"}${rows.length>points.length?`, and ${rows.length-points.length} had no forecast for this outcome`:''}.`;
+ $('lossSummary').textContent=`${positive} of ${points.length} defeats did better than expected${time ? "" : ", including "+points.filter(p=>p.gain>=10).length+" by at least 10 points"}${rows.length>points.length?`, and ${rows.length-points.length} had no prediction for this result`:''}.`;
  const span=Math.max(1,...points.map(p=>Math.abs(p.gain)));
  const show=x=>time?Math.round(x)+'d':(x*100).toFixed(1)+'%';
  $('lossChart').innerHTML=points.length?'<table><thead><tr><th>Lost first</th><th>Against</th><th>Year</th><th>Run</th><th>Days lasted</th><th>Deployed IC vs winner</th><th>Casualties inflicted</th><th>Casualties taken</th><th>Equipment damage dealt</th><th>Equipment damage taken</th><th>Expected</th><th>Actual</th><th>vs expected</th></tr></thead><tbody>'+points.map(({r,actual,expected,gain})=>{
@@ -882,14 +883,14 @@ function drawAdds() {
   const o = +$('addOutcome').value, c = DATA.combined;
   const base = c.rows[0][o], full = c.rows[1][o];
   if (base == null) { $('adds').innerHTML = '<p class="note">Too few wars with this outcome.</p>'; $('addSummary').textContent = ''; return; }
-  $('addSummary').textContent = `Mean squared error ${base.toFixed(4)} from sizes, declarer and terrain, ${full.toFixed(4)} with every measure: ${(100 * (base - full) / base).toFixed(1)}% less.`;
+  $('addSummary').textContent = `Average error ${base.toFixed(4)} from size, declarer and terrain alone, and ${full.toFixed(4)} with every measure added, which is ${(100 * (base - full) / base).toFixed(1)}% lower.`;
   const list = c.measures.map((m, i) => ({ m, v: 1e4 * c.rows[i + 2][o] })).sort((a, b) => b.v - a.v);
   const row = 22, w = 820, m = { l: 330, r: 60, t: 8, b: 34 }, h = m.t + m.b + row * list.length;
   const lo = Math.min(0, ...list.map(d => d.v)), hi = Math.max(1, ...list.map(d => d.v));
   const xl = v => m.l + (v - lo) / (hi - lo) * (w - m.l - m.r);
   let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">`;
   for (const t of ticks(lo, hi, 5)) { const x = xl(t); s += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${h - m.b}" stroke="var(--grid)"/><text x="${x}" y="${h - m.b + 16}" text-anchor="middle">${t}</text>`; }
-  s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">rise in mean squared error when left out, x10,000</text>`;
+  s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">how much worse the prediction gets without it, x10,000</text>`;
   list.forEach((d, i) => {
     const y = m.t + row * i, x0 = xl(0), x1 = xl(d.v);
     s += `<text x="${m.l - 8}" y="${y + row / 2 + 4}" text-anchor="end" style="fill:var(--text-primary)">${esc(d.m)}</text>`;
@@ -898,8 +899,8 @@ function drawAdds() {
   });
   $('adds').innerHTML = s + '</svg>';
   $('addsTable').innerHTML = '<table><tr><th>measure</th>' + DATA.outcomes.map(n => `<th>${esc(n)}</th>`).join('') + '</tr>' +
-    `<tr><td>sizes, declarer and terrain, mean squared error</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[0][k] == null ? '-' : c.rows[0][k].toFixed(4)}</td>`).join('')}</tr>` +
-    `<tr><td>every measure, mean squared error</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[1][k] == null ? '-' : c.rows[1][k].toFixed(4)}</td>`).join('')}</tr>` +
+    `<tr><td>size, declarer and terrain, average error</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[0][k] == null ? '-' : c.rows[0][k].toFixed(4)}</td>`).join('')}</tr>` +
+    `<tr><td>every measure, average error</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[1][k] == null ? '-' : c.rows[1][k].toFixed(4)}</td>`).join('')}</tr>` +
     c.measures.map((name, i) => `<tr><td>${esc(name)}</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[i + 2][k] == null ? '-' : fmt(1e4 * c.rows[i + 2][k])}</td>`).join('')}</tr>`).join('') + '</table>';
 }
 function drawSelected() {

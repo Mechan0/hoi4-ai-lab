@@ -23,7 +23,7 @@ pub(crate) struct Run {
 }
 type Runs = BTreeMap<String, Run>;
 type Stock = HashMap<String, [f64; 3]>;
-pub(crate) type Frame = HashMap<(String, String, i64, String), (u32, Stock)>;
+pub(crate) type Frame = HashMap<(String, String, i64), (u32, Option<String>, Stock)>;
 
 fn observe(run: &mut Run, a: &Frame, b: &Frame, map: &HashMap<u32, String>) {
     visit(a, b, map, |_, k, ic, loss| accumulate(run, k, ic, loss));
@@ -36,13 +36,21 @@ fn visit(
     map: &HashMap<u32, String>,
     mut record: impl FnMut(&str, String, f64, f64),
 ) {
-    for (key, (p, items)) in a {
-        let Some((q, end)) = b.get(key) else { continue };
+    for (key, (p, before, items)) in a {
+        let Some((q, after, end)) = b.get(key) else {
+            continue;
+        };
         let Some(t) = map.get(p) else { continue };
         let terrain = match t.as_str() {
             "plains" => "plain",
             "desert" | "hills" | "mountain" => "rough",
-            _ => continue,
+            "ocean" | "lakes" => continue,
+            _ => "other",
+        };
+        let fought = if after.is_some() && after != before {
+            "fought"
+        } else {
+            "held"
         };
         for (kind, &[amount, ic, r]) in items {
             if amount <= 0. || ic <= 0. || !ic.is_finite() {
@@ -51,7 +59,7 @@ fn visit(
             let left = end.get(kind).map_or(0., |x| x[0]);
             let loss = (1. - left / amount).clamp(0., 1.);
             let k = format!(
-                "{kind}/{}/{}/{}/{}",
+                "{kind}/{fought}/{}/{}/{}/{}",
                 if p == q { "same" } else { "moved" },
                 terrain,
                 if r / amount < 0.825 { "low" } else { "high" },
@@ -101,7 +109,7 @@ pub(crate) fn frame(save: &crate::save::Save, reliability: &HashMap<String, f64>
     let mut frame = Frame::new();
     for n in save.nations.values() {
         for u in &n.readiness.fielded {
-            let (Some(loc), Some(last)) = (u.location, &u.last_combat) else {
+            let Some(loc) = u.location else {
                 continue;
             };
             if u.identity.is_empty() {
@@ -118,13 +126,8 @@ pub(crate) fn frame(save: &crate::save::Save, reliability: &HashMap<String, f64>
                 v[2] += count * r;
             }
             frame.insert(
-                (
-                    n.tag.clone(),
-                    u.identity.clone(),
-                    u.template.id,
-                    last.clone(),
-                ),
-                (loc, items),
+                (n.tag.clone(), u.identity.clone(), u.template.id),
+                (loc, u.last_combat.clone(), items),
             );
         }
     }
@@ -144,7 +147,7 @@ pub(crate) fn month(a: &Frame, b: &Frame, map: &HashMap<u32, String>) -> BTreeMa
 pub(crate) fn attach(
     runs: &[Months],
     bouts: &mut [crate::overperformance::Bout],
-) -> Vec<(usize, [f64; 6])> {
+) -> Vec<(usize, [f64; 7])> {
     let mut checks = Vec::new();
     let totals: Vec<_> = runs
         .iter()
@@ -177,28 +180,50 @@ pub(crate) fn attach(
         if !rates.is_empty() {
             let errors = score(&rates, run);
             checks.push((i + 1, errors));
-            println!("Monthly depletion run {} held-out MSE x 1M, pooled {:.3}, terrain and reliability {:.3}", i+1, errors[0], errors[5]);
+            println!("Monthly depletion run {} held-out MSE x 1M, pooled {:.3}, terrain and reliability {:.3}", i+1, errors[0], errors[6]);
         }
+        let fill = |side: &mut [Option<f64>; 9], samples: &[&Run]| {
+            if samples.is_empty() {
+                return;
+            }
+            let mut exposure = 0.;
+            let mut lost = 0.;
+            let mut expected = 0.;
+            for (key, &[ic, loss, _]) in samples.iter().flat_map(|s| &s.cells) {
+                exposure += ic;
+                lost += loss;
+                expected += ic * estimates(&rates, key)[6];
+            }
+            side[4] = Some(lost);
+            side[5] = (!rates.is_empty()).then_some(expected);
+            side[6] = Some(exposure);
+        };
         for bout in bouts.iter_mut().filter(|b| b.run == i) {
             for (point, pair) in bout.timeline.iter().zip(&mut bout.sustain) {
                 let Some(tags) = runs[i].get(&(bout.start + point[0] as i64)) else {
                     continue;
                 };
                 for (tag, side) in bout.tags.iter().zip(pair) {
-                    let Some(sample) = tags.get(tag) else {
-                        continue;
-                    };
-                    let mut exposure = 0.;
-                    let mut lost = 0.;
-                    let mut expected = 0.;
-                    for (key, &[ic, loss, _]) in &sample.cells {
-                        exposure += ic;
-                        lost += loss;
-                        expected += ic * estimates(&rates, key)[5];
-                    }
-                    side[4] = Some(lost);
-                    side[5] = (!rates.is_empty()).then_some(expected);
-                    side[6] = Some(exposure);
+                    fill(side, &tags.get(tag).into_iter().collect::<Vec<_>>());
+                }
+            }
+            for ((point, pair), coalition) in bout
+                .timeline_allied
+                .iter()
+                .zip(&mut bout.sustain_allied)
+                .zip(&bout.coalitions)
+            {
+                let Some(tags) = runs[i].get(&(bout.start + point[0] as i64)) else {
+                    continue;
+                };
+                for (members, side) in coalition.iter().zip(pair) {
+                    fill(
+                        side,
+                        &members
+                            .iter()
+                            .filter_map(|t| tags.get(t))
+                            .collect::<Vec<_>>(),
+                    );
                 }
             }
         }
@@ -276,8 +301,8 @@ fn fit<'a>(runs: impl Iterator<Item = &'a Run>) -> Rates {
     rates
 }
 
-fn estimates(rates: &Rates, k: &str) -> [f64; 6] {
-    let mut result = [0.; 6];
+fn estimates(rates: &Rates, k: &str) -> [f64; 7] {
+    let mut result = [0.; 7];
     let mut p = 0.;
     for (j, prefix) in std::iter::once("")
         .chain(k.match_indices('/').map(|(i, _)| &k[..i]))
@@ -293,8 +318,8 @@ fn estimates(rates: &Rates, k: &str) -> [f64; 6] {
     result
 }
 
-fn score(rates: &Rates, test: &Run) -> [f64; 6] {
-    let mut mse = [0.; 6];
+fn score(rates: &Rates, test: &Run) -> [f64; 7] {
+    let mut mse = [0.; 7];
     let mut total = 0.;
     for (k, &[ic, loss, sq]) in &test.cells {
         for (j, p) in estimates(rates, k).into_iter().enumerate() {
@@ -305,7 +330,7 @@ fn score(rates: &Rates, test: &Run) -> [f64; 6] {
     mse.map(|v| v / total * 1e6)
 }
 fn report(train: &Runs, test: &Runs, mode: &str) {
-    println!("{mode} IC-weighted MSE x 1M: constant, category, movement, rough terrain, reliability, specific terrain");
+    println!("{mode} IC-weighted MSE x 1M: constant, category, fought, movement, terrain group, reliability, specific terrain");
     let mut scores = Vec::new();
     for (id, r) in test {
         let rates = fit(train
@@ -327,15 +352,16 @@ fn report(train: &Runs, test: &Runs, mode: &str) {
         println!("No eligible held-out runs");
         return;
     }
-    for j in 1..6 {
+    for j in 1..7 {
         let gain = scores.iter().map(|s| s[j - 1] - s[j]).sum::<f64>() / scores.len() as f64;
         println!(
             "{} gain {gain:+.4} improved {}/{}",
             [
                 "",
                 "category",
+                "fought",
                 "movement",
-                "rough terrain",
+                "terrain group",
                 "reliability",
                 "specific terrain"
             ][j],
@@ -379,7 +405,12 @@ mod tests {
     fn monthly_checks_leave_the_entire_campaign_out() {
         let campaign = |loss: f64| {
             let mut run = Run::default();
-            accumulate(&mut run, "gun/same/plain/high/plains".into(), 100., loss);
+            accumulate(
+                &mut run,
+                "gun/held/same/plain/high/plains".into(),
+                100.,
+                loss,
+            );
             Months::from([(30, BTreeMap::from([("NCR".into(), run)]))])
         };
         assert!(attach(&[campaign(0.1)], &mut []).is_empty());
@@ -396,10 +427,10 @@ mod tests {
     fn unseen_categories_use_training_rate() {
         let mut a = Run::default();
         a.cells
-            .insert("gun/same/plain/high/plains".into(), [100., 10., 1.]);
+            .insert("gun/held/same/plain/high/plains".into(), [100., 10., 1.]);
         let mut b = Run::default();
         b.cells
-            .insert("tank/moved/rough/low/hills".into(), [100., 20., 4.]);
+            .insert("tank/fought/moved/rough/low/hills".into(), [100., 20., 4.]);
         for v in score(&fit([&a].into_iter()), &b) {
             assert!((v - 10000.).abs() < 1e-6)
         }

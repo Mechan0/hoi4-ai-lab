@@ -93,19 +93,11 @@ struct Snapshot {
     /// IC, most width first.
     mix: BTreeMap<String, Vec<(String, f64, f64)>>,
     kinds: BTreeMap<String, String>,
+    /// The faction each nation is in, by its place in the save's list of factions.
+    faction: BTreeMap<String, usize>,
 }
 
 static KINDS: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
-/// Each run in the order read, as the game years of its first and last saves and its run
-/// folder's number, so the charts can name a run rather than give the order it was read.
-static RUN_LABELS: std::sync::Mutex<Vec<(String, String, usize)>> =
-    std::sync::Mutex::new(Vec::new());
-
-/// The years and run folder of each run, in the order read.
-pub fn run_labels() -> Vec<(String, String, usize)> {
-    RUN_LABELS.lock().map(|l| l.clone()).unwrap_or_default()
-}
-
 /// The flags in gfx/flags/medium, by file name without .tga.
 static FLAG_FILES: std::sync::OnceLock<BTreeSet<String>> = std::sync::OnceLock::new();
 /// How many saves showed each nation with each flag, by tag and then flag file name.
@@ -218,12 +210,17 @@ fn load_flag_files() {
 
 /// The kinds of nation, as (trigger, flag): each trigger in `country_triggers.txt` that does
 /// nothing but test one country flag, such as `is_raider_nation`.
+/// Country triggers that check one flag but don't describe what kind of nation it is, so they
+/// are left out of the nation kinds.
+const NOT_KINDS: &[&str] = &["is_blacklisted_followers_nation"];
+
 fn load_kinds() -> Result<()> {
     let file = crate::files::in_mod(&["common", "scripted_triggers", "country_triggers.txt"]);
     let block = crate::pdx::parse(&file, None)?;
     let kinds = block
         .nodes
         .iter()
+        .filter(|node| !NOT_KINDS.contains(&node.key.as_str()))
         .filter_map(|node| {
             let body = node.as_block()?;
             let nodes = body.walk();
@@ -306,57 +303,111 @@ struct Observation {
 }
 
 impl Snapshot {
-    /// The IC of the equipment held by this nation's divisions on its border with the enemy or
-    /// within two of its own provinces behind it. A division that also stands near the border of
-    /// another nation it is at war with counts towards each in proportion to their deployed IC.
-    fn front_ic(&self, own: &str, enemy: &str) -> f64 {
-        let (Some(near), Some(units), Some(ids)) = (
-            self.near_units.get(&(own.to_string(), enemy.to_string())),
-            self.rosters.get(own),
-            self.unit_ids.get(own),
-        ) else {
-            return 0.;
+    /// A month-by-month point for two coalitions: the day, each side's deployed IC, then the
+    /// casualties, equipment damage and provinces each took from the other across every war
+    /// between their members, counted from the save before this war.
+    fn coalition_point(&self, sides: &[Vec<String>; 2], before: &Snapshot, day: f64) -> [f64; 9] {
+        let deployed = |tags: &[String]| -> f64 {
+            tags.iter()
+                .filter_map(|t| self.rosters.get(t))
+                .flat_map(|units| units.iter().map(|u| u.ic))
+                .sum()
         };
-        let strength = |t: &str| {
-            self.rosters
-                .get(t)
-                .map_or(0., |units| units.iter().map(|u| u.ic).sum::<f64>())
+        let mut point = [
+            day,
+            deployed(&sides[0]),
+            deployed(&sides[1]),
+            0.,
+            0.,
+            0.,
+            0.,
+            0.,
+            0.,
+        ];
+        let values = |o: &Observation| {
+            let (lost, inflicted) = o.losses.unwrap_or_default();
+            let (dealt, taken) = o.equipment_damage.unwrap_or_default();
+            let (took, gave) = o.captured.unwrap_or_default();
+            [
+                inflicted as f64,
+                lost as f64,
+                dealt,
+                taken,
+                took as f64,
+                gave as f64,
+            ]
         };
-        let others: Vec<_> = self
-            .active_foes
-            .get(own)
-            .into_iter()
-            .flatten()
-            .filter(|f| f.as_str() != enemy && f.as_str() != own)
-            .filter_map(|f| {
-                let near = self.near_units.get(&(own.to_string(), f.clone()))?;
-                Some((near, strength(f)))
+        for (key, o) in &self.wars {
+            let flip = if sides[0].contains(&key.0) && sides[1].contains(&key.1) {
+                false
+            } else if sides[1].contains(&key.0) && sides[0].contains(&key.1) {
+                true
+            } else {
+                continue;
+            };
+            let now = values(o);
+            let then = before.wars.get(key).map_or([0.; 6], values);
+            for pair in 0..3 {
+                let (mine, theirs) = (2 * pair, 2 * pair + 1);
+                let (a, b) = if flip { (theirs, mine) } else { (mine, theirs) };
+                point[3 + mine] += (now[a] - then[a]).max(0.);
+                point[3 + theirs] += (now[b] - then[b]).max(0.);
+            }
+        }
+        point
+    }
+
+    /// The sustainability measures of a coalition added up, with field equipment filled
+    /// weighted by deployed IC. Depletion is filled in later.
+    fn coalition_sustain(&self, tags: &[String]) -> [Option<f64>; 9] {
+        let armies: Vec<(&Army, f64)> = tags
+            .iter()
+            .filter_map(|t| {
+                let ic = self
+                    .rosters
+                    .get(t)
+                    .map_or(0., |units| units.iter().map(|u| u.ic).sum());
+                Some((self.armies.get(t)?, ic))
             })
             .collect();
-        let mine = strength(enemy);
-        units
-            .iter()
-            .zip(ids)
-            .filter(|(_, id)| near.contains(*id))
-            .map(|(u, id)| {
-                let shared: Vec<f64> = others
+        if armies.is_empty() {
+            return [None; 9];
+        }
+        let sum = |f: &dyn Fn(&Army) -> Option<f64>| -> Option<f64> {
+            armies.iter().map(|(a, _)| f(a)).sum()
+        };
+        let weight: f64 = armies.iter().map(|(_, ic)| ic).sum();
+        let filled = (weight > 0.)
+            .then(|| {
+                armies
                     .iter()
-                    .filter(|(near, _)| near.contains(id))
-                    .map(|(_, s)| *s)
-                    .collect();
-                let total = mine + shared.iter().sum::<f64>();
-                if total > 0. {
-                    u.ic * mine / total
-                } else {
-                    u.ic / (1 + shared.len()) as f64
-                }
+                    .map(|(a, ic)| a.condition[2].map(|v| v * 100. * ic))
+                    .sum::<Option<f64>>()
+                    .map(|v| v / weight)
             })
-            .sum()
+            .flatten();
+        [
+            filled,
+            sum(&|a| Some(a.available)),
+            sum(&|a| Some(a.industry[3].exp_m1())),
+            sum(&|a| a.output),
+            None,
+            None,
+            None,
+            sum(&|a| Some(a.training_men)),
+            sum(&|a| a.force.men.is_finite().then_some(a.force.men)),
+        ]
     }
 
     fn read(save: &Save, model: &crate::field::Model, frontage: &crate::fronts::Frontage) -> Self {
         let mut out = Self {
             board: crate::operations::Board::read(save),
+            faction: save
+                .factions
+                .iter()
+                .enumerate()
+                .flat_map(|(i, members)| members.iter().map(move |m| (m.clone(), i)))
+                .collect(),
             ..Default::default()
         };
         let types = Costs::get().archetypes();
@@ -690,6 +741,12 @@ fn terrain_terms(
     Some([a - b, started * (a + b) * 0.5])
 }
 
+/// The least equipment damage, both sides together, for a war to count towards equipment
+/// damage per IC: below it, a few lost units swing the share.
+const PER_IC_DAMAGE: f64 = 100.;
+/// The least equipment damage, both sides together, as a share of both sides' deployed IC.
+const PER_IC_SHARE: f64 = 0.005;
+
 /// One war for the overperformance report, from the first nation's side, as it was at the last
 /// checkpoint where the war was still on.
 #[allow(clippy::too_many_arguments)]
@@ -714,7 +771,7 @@ fn bout(
     single: bool,
     fresh: bool,
     seen: &[&Observation],
-    front_ic: Option<(f64, f64)>,
+    deployed_ic: Option<(f64, f64)>,
 ) -> crate::overperformance::Bout {
     let ratio = |x: f64, y: f64| {
         let r = (x / y).ln();
@@ -841,7 +898,8 @@ fn bout(
     let (ic_a, ic_b) = (deployed(&k.0), deployed(&k.1));
     let per_ic = obs
         .equipment_damage
-        .zip(front_ic)
+        .zip(deployed_ic)
+        .filter(|&((d, t), (x, y))| d + t >= PER_IC_DAMAGE && d + t >= PER_IC_SHARE * (x + y))
         .and_then(|((d, t), (x, y))| share(d / x, t / y));
     let dealt = |o: &Observation| o.losses.map(|(own, enemy)| (enemy as f64, own as f64));
     // the running totals up to the first save with half of the war's, and the rest
@@ -997,7 +1055,7 @@ fn bout(
         single,
         fresh,
         leaders: true,
-        against: [[None; 3]; 2],
+        deployed: [None; 2],
         alliance: [[0.; 7]; 2],
         prewar,
         operations: Vec::new(),
@@ -1008,6 +1066,9 @@ fn bout(
         sustain: Vec::new(),
         timeline: Vec::new(),
         members: [Vec::new(), Vec::new()],
+        timeline_allied: Vec::new(),
+        sustain_allied: Vec::new(),
+        coalitions: Vec::new(),
         dealt: [
             [
                 obs.losses.map(|(_, enemy)| enemy as f64),
@@ -1157,27 +1218,31 @@ impl Report {
             let mut timeline = Vec::new();
             let mut sustain = Vec::new();
             let mut operations = Vec::new();
-            let mut members: [BTreeMap<String, (f64, f64)>; 2] = Default::default();
-            let mut front = (0., 0., 0usize);
+            let mut members: [BTreeMap<String, (f64, f64, bool)>; 2] = Default::default();
+            let mut timeline_allied = Vec::new();
+            let mut sustain_allied = Vec::new();
+            let mut coalitions = Vec::new();
             let mut whole = (0., 0., 0usize);
             for (&date, snap) in h.range(k.2..) {
                 if let Some(obs) = snap.wars.get(k) {
-                    if [(&k.0, &k.1), (&k.1, &k.0)].into_iter().any(|(x, y)| {
-                        snap.borders
-                            .get(&(x.clone(), y.clone()))
-                            .is_some_and(|b| b.provinces > 0)
-                    }) {
-                        front.0 += snap.front_ic(&k.0, &k.1);
-                        front.1 += snap.front_ic(&k.1, &k.0);
-                        front.2 += 1;
-                    }
                     let day = (date - k.2) as f64;
+                    let mut coalition = [vec![k.0.clone()], vec![k.1.clone()]];
                     for (side, (own, enemy)) in [(&k.0, &k.1), (&k.1, &k.0)].into_iter().enumerate()
                     {
                         for (tag, foes) in &snap.active_foes {
                             if tag != own && tag != enemy && foes.contains(enemy) {
-                                let span = members[side].entry(tag.clone()).or_insert((day, day));
+                                let allied = snap
+                                    .faction
+                                    .get(tag)
+                                    .is_some_and(|f| snap.faction.get(own) == Some(f));
+                                let span = members[side]
+                                    .entry(tag.clone())
+                                    .or_insert((day, day, false));
                                 span.1 = day;
+                                span.2 |= allied;
+                                if allied {
+                                    coalition[side].push(tag.clone());
+                                }
                             }
                         }
                     }
@@ -1212,6 +1277,10 @@ impl Report {
                             army.force.men.is_finite().then_some(army.force.men),
                         ]
                     }));
+                    timeline_allied.push(snap.coalition_point(&coalition, s, (date - k.2) as f64));
+                    sustain_allied
+                        .push(coalition.clone().map(|tags| snap.coalition_sustain(&tags)));
+                    coalitions.push(coalition);
                     timeline.push([
                         (date - k.2) as f64,
                         deployed(&k.0),
@@ -1491,8 +1560,8 @@ impl Report {
                 single,
                 k.2 - pre <= 31,
                 &seen,
-                (front.2 > 0 && front.0 > 0. && front.1 > 0.)
-                    .then(|| (front.0 / front.2 as f64, front.1 / front.2 as f64)),
+                (whole.2 > 0 && whole.0 > 0. && whole.1 > 0.)
+                    .then(|| (whole.0 / whole.2 as f64, whole.1 / whole.2 as f64)),
             );
             record.duration = event.unwrap_or(last_active) - k.2;
             record.event = event.is_some();
@@ -1507,60 +1576,26 @@ impl Report {
                 });
             }
             record.leaders = leaders;
-            let effort = |snap: &Snapshot, own: &str, enemy: &str| -> ([f64; 2], [f64; 2]) {
-                let (mut this, mut all) = ([0.; 2], [0.; 2]);
-                for (key, o) in &snap.wars {
-                    let (damage, casualties) = if key.0 == own {
-                        (
-                            o.equipment_damage.map(|x| x.0),
-                            o.losses.map(|x| x.1 as f64),
-                        )
-                    } else if key.1 == own {
-                        (
-                            o.equipment_damage.map(|x| x.1),
-                            o.losses.map(|x| x.0 as f64),
-                        )
-                    } else {
-                        continue;
-                    };
-                    let v = [damage.unwrap_or(0.), casualties.unwrap_or(0.)];
-                    let mine = key.0 == enemy || key.1 == enemy;
-                    for i in 0..2 {
-                        all[i] += v[i];
-                        if mine {
-                            this[i] += v[i];
-                        }
-                    }
-                }
-                (this, all)
-            };
-            let weighted = |own: &str, enemy: &str, average: f64| -> [Option<f64>; 2] {
-                let (this_end, all_end) = effort(&h[&last_active], own, enemy);
-                let (this_start, all_start) = effort(s, own, enemy);
-                [0, 1].map(|i| {
-                    let (this, all) = (this_end[i] - this_start[i], all_end[i] - all_start[i]);
-                    (all > 0. && this >= 0.).then(|| average * (this / all).min(1.))
-                })
-            };
             if whole.2 > 0 {
-                let averages = [whole.0 / whole.2 as f64, whole.1 / whole.2 as f64];
-                for (side, (own, enemy)) in [(&k.0, &k.1), (&k.1, &k.0)].into_iter().enumerate() {
-                    let [by_damage, by_casualties] = weighted(own, enemy, averages[side]);
-                    let on_front = if side == 0 { front.0 } else { front.1 };
-                    record.against[side] = [
-                        (front.2 > 0).then(|| on_front / front.2 as f64),
-                        by_damage,
-                        by_casualties,
-                    ];
-                }
+                record.deployed = [whole.0, whole.1].map(|v| Some(v / whole.2 as f64));
             }
             record.alliance = [alliance(&k.0, &k.1), alliance(&k.1, &k.0)];
             record.timeline = timeline;
             record.sustain = sustain;
+            if coalitions
+                .iter()
+                .any(|c| c.iter().any(|side| side.len() > 1))
+            {
+                record.timeline_allied = timeline_allied;
+                record.sustain_allied = sustain_allied;
+                record.coalitions = coalitions;
+            }
             record.operations = operations;
             record.members = members.map(|side| {
-                let mut list: Vec<(String, f64, f64)> =
-                    side.into_iter().map(|(t, (a, b))| (t, a, b)).collect();
+                let mut list: Vec<(String, f64, f64, bool)> = side
+                    .into_iter()
+                    .map(|(t, (a, b, m))| (t, a, b, m))
+                    .collect();
                 list.sort_by(|x, y| x.1.total_cmp(&y.1).then(x.0.cmp(&y.0)));
                 list
             });
@@ -1608,7 +1643,6 @@ pub fn validate(
     load_flag_files();
     let inputs = cache::inputs();
     FLAGS_SEEN.lock().unwrap().clear();
-    RUN_LABELS.lock().unwrap().clear();
     let types = Costs::get().archetypes();
     let mut all = Report::default();
     let sim = crate::matchups::Simulator::new("plains", 32)?;
@@ -1711,20 +1745,6 @@ pub fn validate(
             for b in &mut report.bouts {
                 b.run = campaigns.len();
             }
-            let year = |file: Option<&PathBuf>| {
-                file.map(|f| {
-                    crate::files::base_name(f)
-                        .chars()
-                        .take(4)
-                        .collect::<String>()
-                })
-                .unwrap_or_default()
-            };
-            RUN_LABELS.lock().unwrap().push((
-                year(run.saves.first()),
-                year(run.saves.last()),
-                run.run,
-            ));
             campaigns.push(std::mem::take(&mut report.months));
             all.merge(report);
         }

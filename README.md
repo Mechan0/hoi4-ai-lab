@@ -878,7 +878,7 @@ Every pair of nations at war counts as one war, from both sides, so a coalition 
 Each outcome is the side's share of the two, so 50% is even:
 
 - **Equipment damage dealt:** the `equipment_damage` war score the game keeps for each side. It follows equipment destroyed, but how the game turns losses into this score hasn't been measured.
-- **Equipment damage per front IC:** that equipment damage per IC of equipment the side's divisions held on the front with that enemy, on the border or within two of its own provinces behind it, averaged over the war's saves. A division near the borders of several nations the side is at war with is split between them in proportion to their deployed IC. Wars where either side never had divisions on that front are left out.
+- **Equipment damage per deployed IC:** that equipment damage per IC deployed in the side's divisions, averaged over the war's saves. Wars with under 100 IC of equipment damage between both sides, or under 0.5% of both sides' deployed IC, are left out, as a few lost units would swing them.
 - **Casualties inflicted per casualty taken.**
 - **Casualties inflicted per man deployed:** per man the side had deployed before the war.
 - **Provinces captured:** the `captured_provinces` each side's war score lists.
@@ -899,7 +899,7 @@ The results page measures against material strength by default: the sizes, terra
 - **Who does better than expected:** nations, battalion types, army plans, kinds of nation (from the mod's nation flags) or infantry lines, ranked by how much better than expected they did, with a 95% interval. Hover for the range of results behind it and any wars far from the rest.
 - **Who fought better than expected in defeat:** every side that surrendered first, by how much better than expected it did before it fell.
 - **Absolute military results:** each war's casualties, equipment, divisions and states, straight from the saves.
-- **Biggest rivalries:** the pairings that fought most, what the winner had that the loser didn't, with and without their allies, and a month-by-month chart of each war: deployed IC, equipment damage, casualties and provinces taken, every other nation at war with the same enemy and when, and the manpower, training, production and stock behind it.
+- **Biggest rivalries:** the pairings that fought most, what the winner had that the loser didn't, with and without their allies, and a month-by-month chart of each war: deployed IC, equipment damage, casualties and provinces taken, every other nation at war with the same enemy and when, split into faction allies and those in their own war, and the manpower, training, production, stock and equipment used up behind it. Each chart can show the two sides alone or with their faction allies added in.
 - **What the armies were made of:** each side's army by battalion type, as a share of its front line and of its IC, and how sides that leaned on each type did.
 - **Nation ratings from head-to-head results:** one score per nation from who it beat, weighted by how strong they were. 1500 is the middle and a 400 point lead means taking about 91% of a war on average. These are Bradley-Terry ratings, fitted with a pull towards the middle so a nation with few wars can't run away with it.
 
@@ -947,7 +947,7 @@ hoi4-ai-lab depletion <test folder> [more test folders] --freeze target/baseline
 hoi4-ai-lab depletion <test folder> [more test folders] --evaluate target/baseline.json
 ```
 
-How much equipment divisions use up in a month, by equipment type, whether they moved, the terrain and how reliable their equipment is. It follows the same divisions from one save to the next, so new equipment arriving can hide losses and equipment handed over can look like one. `--freeze` saves the rates worked out from these tests, and `--evaluate` checks them on tests that weren't part of it. The overperformance report uses the same rates for its sustainability chart.
+How much equipment divisions use up in a month, by equipment type, whether they fought, whether they moved, the terrain and how reliable their equipment is. It follows the same divisions from one save to the next, so new equipment arriving can hide losses and equipment handed over can look like one. `--freeze` saves the rates worked out from these tests, and `--evaluate` checks them on tests that weren't part of it. The overperformance report uses the same rates for its sustainability chart.
 
 ### Production and construction
 

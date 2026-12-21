@@ -1043,6 +1043,25 @@ pub struct Save {
     /// After observe, the player has no nation, which saves as ---.
     pub observing: bool,
     pub nations: IndexMap<String, SavedNation>,
+    /// The members of each faction.
+    pub factions: Vec<Vec<String>>,
+}
+
+/// The members of each faction, from the faction blocks after the nations.
+fn read_factions(text: &str) -> Vec<Vec<String>> {
+    text.match_indices("\nfaction={\n")
+        .filter_map(|(at, _)| {
+            let body = &text[at..];
+            let start = body.find("\n\tmembers={")? + "\n\tmembers={".len();
+            let end = start + body[start..].find('}')?;
+            let tags: Vec<String> = body[start..end]
+                .split_whitespace()
+                .map(|t| t.trim_matches('"').to_string())
+                .filter(|t| !t.is_empty())
+                .collect();
+            (!tags.is_empty()).then_some(tags)
+        })
+        .collect()
 }
 
 /// Province exceptions to state control.
@@ -1168,6 +1187,11 @@ impl Save {
             start_tag,
             observing,
             nations,
+            factions: if types.is_some() {
+                read_factions(&text)
+            } else {
+                Vec::new()
+            },
         })
     }
 
@@ -1176,6 +1200,21 @@ impl Save {
         let mut list: Vec<&SavedNation> = self.nations.values().filter(|n| n.size() > 0).collect();
         list.sort_by(|a, b| b.size().cmp(&a.size()));
         list
+    }
+}
+
+#[cfg(test)]
+mod faction_tests {
+    #[test]
+    fn reads_faction_members() {
+        let text = "\ncountries={\n}\nfaction={\n\tid={ id=1 type=88 }\n\tmembers={\n\t\t\"RRG\" \"TAA\"\n\t}\n\tmanpower_pool={\n\t}\n}\nfaction={\n\tmembers={\n\t\t\"BOS\"\n\t}\n}\n";
+        assert_eq!(
+            super::read_factions(text),
+            vec![
+                vec!["RRG".to_string(), "TAA".to_string()],
+                vec!["BOS".to_string()]
+            ]
+        );
     }
 }
 
@@ -1203,6 +1242,7 @@ mod context_tests {
             start_tag: None,
             observing: true,
             nations,
+            factions: Vec::new(),
         }
     }
 

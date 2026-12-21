@@ -115,33 +115,33 @@ const QUALITY: [&str; Q - MIX] = [
 ];
 /// The army quality measures as the charts name and explain them.
 const QUALITY_LABELS: [(&str, &str); Q - MIX] = [
-    ("equipment", "How hard each side's divisions hit the other's, from the attack, defence, breakthrough, piercing, armour, hardness and organisation of the equipment they held at the save before the war. Shown as the log of this side's figure over the enemy's: 0 is even, +0.7 about twice as strong."),
+    ("equipment", "How hard each side's divisions hit the other's, going by the attack, defence, breakthrough, piercing, armour, hardness and organisation of the equipment they had just before the war. 0 means even, and +0.7 means about twice as strong."),
     ("equipment and technology", "The same, with each side's technology bonuses added."),
     ("equipment, technology and doctrine", "The same, with land doctrines added as well."),
     ("equipment, technology, doctrine and national spirits", "The same, with national spirits added as well."),
-    ("battle simulation", "The share of casualties this side inflicted when the two sides' divisions fight simulated battles, as log odds: 0 is even, +0.7 about two casualties inflicted for each one taken."),
-    ("division experience", "The mean experience of this side's divisions at the save before the war minus the enemy's, as the save gives each division's experience. 0 is even."),
-    ("organisation", "How full this side's divisions' organisation was at the save before the war, against their full organisation, over the same for the enemy. Shown as a log ratio: 0 is even."),
-    ("equipment filled", "The share of the equipment its divisions need that this side's divisions held at the save before the war, over the same for the enemy. Shown as a log ratio: 0 is even. The other measures already scale each division's stats by this."),
-    ("manpower filled", "The share of the manpower its divisions need that this side's divisions had at the save before the war, over the same for the enemy. Shown as a log ratio: 0 is even. The other measures already scale each division's attack by this."),
-    ("supply", "How supplied this side's divisions were at the save before the war, each as its current supply over the most it can hold, over the same for the enemy. Shown as a log ratio: 0 is even."),
-    ("fuel", "How full this side's divisions' fuel was at the save before the war, over the same for the enemy, counting only divisions that use fuel. A division's full load isn't in the save, so it is taken as the most fuel any division of the same template holds. Shown as a log ratio: 0 is even."),
-    ("battle simulation at equal width", "The same simulated battles, but with both sides given the same combat width, so it compares how good their divisions are for the width they take rather than how many there are. As log odds: 0 is even."),
-    ("divisions on the border", "Divisions per province along this side's border with the enemy at the save before the war, minus the enemy's along its side of the same border. 0 is even."),
-    ("border held", "The share of the enemy's border provinces where it was outnumbered by the divisions next to it, minus the same share for this side, at the save before the war. Positive means this side outnumbered the enemy along more of the border."),
-    ("army improvement", "How much stronger this side's army got over about the half year before the war, by the same estimate as equipment, technology, doctrine and national spirits, comparing its army at the save before the war with its own army then, minus the same for the enemy. It covers template changes and new equipment together, and uses the save nearest half a year back that is at least 90 days back, scaled to half a year. 0 is even."),
-    ("fewer gaps", "Enemy share of border provinces with no defenders minus this side's share before the war."),
-    ("shorter border", "Log ratio of the enemy border province count to this side's count before the war."),
-    ("coalition divisions", "Log ratio of the divisions this side and every nation fighting the same enemy had at the save before the war, against the same for the enemy. Who fights alongside whom is taken from the first save during the war."),
-    ("coalition manpower", "Log ratio of the manpower in the field of this side and every nation fighting the same enemy, against the same for the enemy, counted as for coalition divisions."),
-    ("coalition deployed IC", "Log ratio of the IC deployed in the divisions of this side and every nation fighting the same enemy, against the same for the enemy, counted as for coalition divisions."),
-    ("coalition fighters", "Difference in the log of one plus the fighter and interceptor planes of this side and every nation fighting the same enemy, against the same for the enemy, at the save before the war."),
-    ("coalition ground attack planes", "The same for every other plane: close air support, bombers and blimps."),
+    ("battle simulation", "Who comes out ahead when the two sides' divisions fight simulated battles. 0 means even, and +0.7 means about two casualties inflicted for each one taken."),
+    ("division experience", "How much more experienced this side's divisions were than the enemy's just before the war. 0 means even."),
+    ("organisation", "How full this side's divisions' organisation was just before the war, compared with the enemy's. 0 means even."),
+    ("equipment filled", "How much of the equipment they need this side's divisions actually had just before the war, compared with the enemy's. 0 means even. The other measures already allow for this."),
+    ("manpower filled", "How much of the manpower they need this side's divisions actually had just before the war, compared with the enemy's. 0 means even. The other measures already allow for this."),
+    ("supply", "How well supplied this side's divisions were just before the war, compared with the enemy's. 0 means even."),
+    ("fuel", "How much fuel this side's divisions had just before the war, compared with the enemy's, counting only divisions that use fuel. The save doesn't say how much a division can hold, so a full tank is taken as the most any division of the same design had. 0 means even."),
+    ("battle simulation at equal width", "The same simulated battles, but with both sides given the same front width, so it compares how good their divisions are rather than how many there are. 0 means even."),
+    ("divisions on the border", "How many more divisions per province this side had along the border than the enemy, just before the war. 0 means even."),
+    ("border held", "How much more of the border this side outnumbered the enemy on, just before the war. Above 0 means this side outnumbered the enemy along more of it."),
+    ("army improvement", "How much more this side's army improved than the enemy's over the half year before the war, from new designs and new equipment together. 0 means both improved the same."),
+    ("fewer gaps", "How much more of the enemy's border was left undefended than this side's, just before the war."),
+    ("shorter border", "How much longer the enemy's border was than this side's, just before the war."),
+    ("coalition divisions", "How many more divisions this side and everyone fighting the same enemy had just before the war, compared with the other side and its allies. Who fought alongside whom comes from the first save during the war."),
+    ("coalition manpower", "The same for soldiers in the field."),
+    ("coalition deployed IC", "The same for the IC of their divisions' equipment."),
+    ("coalition fighters", "How many more fighters and interceptors this side and everyone fighting the same enemy had just before the war, compared with the other side and its allies."),
+    ("coalition ground attack planes", "The same for every other plane, such as close air support, bombers and blimps."),
 ];
 pub const K: usize = 7;
 const OUTCOMES: [&str; K] = [
     "equipment damage dealt",
-    "equipment damage per front IC",
+    "equipment damage per deployed IC",
     "casualties inflicted per casualty taken",
     "casualties inflicted per man deployed",
     "provinces captured",
@@ -150,13 +150,13 @@ const OUTCOMES: [&str; K] = [
 ];
 /// How each outcome is worked out, for the charts, as this side's share against the enemy's.
 const FORMULAS: [&str; K] = [
-    "The equipment_damage war score this side earned ÷ both sides' together.",
-    "This side's equipment damage ÷ the IC of the equipment its divisions held on the front with this enemy (on the border or within two provinces behind it, with a division near several enemies' borders split between them by their deployed IC), averaged over the war's saves, as a share of that and the same for the enemy. Wars where either side never had divisions on that front are left out.",
-    "Casualties this side inflicted ÷ casualties inflicted by both sides.",
-    "Casualties this side inflicted ÷ the manpower it had deployed at the save before the war, as a share of that and the same for the enemy.",
-    "Provinces this side held captured from the enemy ÷ both sides' captured provinces, from the war's captured_provinces lists.",
-    "(1 + share of its starting states the enemy lost − share of its starting states this side lost) ÷ 2.",
-    "If the enemy surrendered or capitulated first: ½ + ½ × the share of all the enemy's casualties, across every war it was in, that this side caused. If this side did: ½ − ½ × the share of all this side's casualties that the enemy caused. ½ on the same day.",
+    "The equipment damage war score this side earned, as a share of both sides' total.",
+    "Equipment damage this side dealt for each point of IC it had in the field, averaged over the war, compared with the same for the enemy. Wars with less than 100 IC of damage in total, or less than 0.5% of both armies, are left out, since a few lost units would swing them.",
+    "Casualties this side inflicted, as a share of all casualties between the two.",
+    "Casualties this side inflicted for each soldier it had in the field before the war, compared with the same for the enemy.",
+    "Provinces this side took from the enemy, as a share of all the provinces either side took from the other.",
+    "Starts at 50%, goes up by half the share of its starting states the enemy lost, and down by half the share of its own starting states this side lost.",
+    "If the enemy surrendered first, this side gets 50% plus half the share of all the enemy's casualties, in every war it was in, that this side caused. If this side surrendered first, it gets 50% minus half the share of all its casualties that this enemy caused. Both surrendering on the same day gives 50%.",
 ];
 
 /// One war between two nations, from the first one's side.
@@ -218,11 +218,8 @@ pub struct Bout {
     /// Whether each side was the other's strongest enemy by deployed IC among the wars it was in
     /// at the start, so a coalition war is one rivalry between its leaders and not every pairing.
     pub leaders: bool,
-    /// For each side, the IC its divisions brought against this enemy three ways: those on the
-    /// front with it, averaged over the war's saves, and its whole deployed IC so averaged times
-    /// its share of the equipment damage, then of the casualties, it did to all its enemies over
-    /// the war that went to this one.
-    pub against: [[Option<f64>; 3]; 2],
+    /// Each side's deployed IC, averaged over the war's saves.
+    pub deployed: [Option<f64>; 2],
     /// The sizes of each side with its allies against the other: its own, and those of the
     /// other side's other enemies.
     pub alliance: [[f64; 7]; 2],
@@ -243,7 +240,13 @@ pub struct Bout {
     pub sustain: Vec<[[Option<f64>; 9]; 2]>,
     /// The nations fighting the other side alongside each side while the war ran, with the days
     /// since it started that each was first and last seen at war with it.
-    pub members: [Vec<(String, f64, f64)>; 2],
+    pub members: [Vec<(String, f64, f64, bool)>; 2],
+    /// The timeline again with each side's faction allies in the war added in, when it had any.
+    pub timeline_allied: Vec<[f64; 9]>,
+    /// The sustainability measures again with each side's faction allies in the war added in.
+    pub sustain_allied: Vec<[[Option<f64>; 9]; 2]>,
+    /// At each point of the timeline, each side and its faction allies in the war.
+    pub coalitions: Vec<[Vec<String>; 2]>,
 }
 
 impl Bout {
@@ -273,7 +276,7 @@ impl Bout {
             fresh: self.fresh,
             single: self.single,
             leaders: self.leaders,
-            against: [self.against[1], self.against[0]],
+            deployed: [self.deployed[1], self.deployed[0]],
             alliance: [self.alliance[1], self.alliance[0]],
             dealt: [self.dealt[1], self.dealt[0]],
             prewar: [self.prewar[1], self.prewar[0]],
@@ -289,6 +292,17 @@ impl Bout {
                 .map(|p| [p[0], p[2], p[1], p[4], p[3], p[6], p[5], p[8], p[7]])
                 .collect(),
             members: [self.members[1].clone(), self.members[0].clone()],
+            timeline_allied: self
+                .timeline_allied
+                .iter()
+                .map(|p| [p[0], p[2], p[1], p[4], p[3], p[6], p[5], p[8], p[7]])
+                .collect(),
+            sustain_allied: self.sustain_allied.iter().map(|p| [p[1], p[0]]).collect(),
+            coalitions: self
+                .coalitions
+                .iter()
+                .map(|[a, b]| [b.clone(), a.clone()])
+                .collect(),
         }
     }
 }
@@ -1319,7 +1333,7 @@ fn flag_pixels(file: &std::path::Path) -> Option<(usize, usize, String)> {
 /// path and how the forecast is built to the second.
 fn write_charts(
     pages: [Option<&std::path::Path>; 2],
-    depletion: &[(usize, [f64; 6])],
+    depletion: &[(usize, [f64; 7])],
     air_samples: &[[f64; 7]; 5],
     bouts: &[Bout],
     runs: usize,
@@ -1360,11 +1374,13 @@ fn write_charts(
                 "fresh": b.fresh,
                 "single": b.single,
                 "leaders": b.leaders,
-                "against": b.against.map(|side| side.map(|v| v.map(|x| (x * 10.).round() / 10.))),
+                "deployed": b.deployed.map(|v| v.map(|x| (x * 10.).round() / 10.)),
                 "dealt": b.dealt.map(|s| s.map(|v| v.map(|v| v.round()))),
                 "members": if i % 2 == 1 { b.members.clone() } else { [Vec::new(), Vec::new()] },
                 "sustain": if i % 2 == 1 { b.sustain.as_slice() } else { &[] },
                 "timeline": if i % 2 == 1 { b.timeline.iter().map(|p| p.map(|v| v.round())).collect() } else { Vec::new() },
+                "timelineAllied": if i % 2 == 1 { b.timeline_allied.iter().map(|p| p.map(|v| v.round())).collect() } else { Vec::new() },
+                "sustainAllied": if i % 2 == 1 { b.sustain_allied.as_slice() } else { &[] },
                 "alliance": b.alliance.map(|s| s.map(|v| (v * 10.).round() / 10.)),
                 "hasBorder": b.terrain_known || b.quality[12].is_some(),
                 "first": i % 2 == 1,
@@ -1384,7 +1400,6 @@ fn write_charts(
         "operationalCheck": if pages[1].is_some() { operational_check(raw) } else { Vec::new() },
         "depletion": depletion,
         "names": nation_names(&tags),
-        "runLabels": crate::validation::run_labels(),
         "flags": crate::validation::common_flags()
             .into_iter()
             .filter(|(tag, _)| tags.contains(tag.as_str()))
@@ -1417,6 +1432,8 @@ fn write_charts(
                 ("timeline", serde_json::json!([])),
                 ("sustain", serde_json::json!([])),
                 ("members", serde_json::json!([[], []])),
+                ("timelineAllied", serde_json::json!([])),
+                ("sustainAllied", serde_json::json!([])),
                 ("mix", serde_json::json!([[], []])),
             ] {
                 row[field] = empty;
@@ -1556,7 +1573,7 @@ pub fn report(
     found: &[Bout],
     charts: Option<&std::path::Path>,
     forecasting: Option<&std::path::Path>,
-    depletion: &[(usize, [f64; 6])],
+    depletion: &[(usize, [f64; 7])],
     air_samples: &[[f64; 7]; 5],
 ) {
     let checks = forecasting.is_some() || charts.is_none();
@@ -1701,7 +1718,7 @@ mod tests {
             fresh: true,
             single: true,
             leaders: true,
-            against: [[None; 3]; 2],
+            deployed: [None; 2],
             alliance: [[0.; 7]; 2],
             dealt: [[None; 2]; 2],
             prewar: Default::default(),
@@ -1713,6 +1730,9 @@ mod tests {
             sustain: Vec::new(),
             timeline: Vec::new(),
             members: [Vec::new(), Vec::new()],
+            timeline_allied: Vec::new(),
+            sustain_allied: Vec::new(),
+            coalitions: Vec::new(),
         }
     }
 
