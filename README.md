@@ -5,11 +5,7 @@ Written by Mechano for use with Old World Blues.
 Works with: the menu (double click `hoi4-ai-lab.cmd`), or the command line.
 Requires Rust to build it: https://rustup.rs (not needed if someone gives you a built `hoi4-ai-lab.exe`)
 
-This program is for working on the AI's division templates. It tells you why the AI is or isn't building something, what a nation wants to build and whether it can, and which divisions a template will end up changing, and it checks for mistakes. It writes the AI's templates for you from a short description of how each unit type should upgrade, and it can run a test game and read the saves, so you can see whether the AI really did what it was meant to, and how well each nation's army did in its wars.
-
-Source code can be found in the `src` folder.
-
-The first half of this file is the basics: how to run it, and how to do the common jobs step by step. The second half, [In More Detail](#in-more-detail), explains what the reports mean and how things work underneath, for when you need it.
+This program is for working on the AI's division templates. It tells you why the AI is or isn't building something, what a nation wants to build and whether it can, and which divisions a template will end up changing, and it checks for mistakes. It writes the AI's templates for you from a short description of how each unit type should upgrade, and it can run a test game and read the saves, so you can see whether the AI really did what it was meant to, and how well each nation's army did in its wars, and get stats on what works well and what doesn't.
 
 =====================================
 
@@ -47,7 +43,7 @@ ai_strategy = {
 
 5. **Equipment.** The nation has to produce enough of it to train the division.
 
-Then, to change a division it already has, the AI needs army XP. [How the AI picks between templates](#how-the-ai-picks-between-templates) explains how it spends it.
+Then, to change a division it already has, the AI needs army XP. See [How the AI picks between templates](#how-the-ai-picks-between-templates)
 
 ## The AI Isn't Building My Template
 
@@ -82,7 +78,7 @@ What to look for:
 
 ## What Will This Nation Build?
 
-Pick "See what a nation wants to build, and what it can" and choose the nation. This is probably the most useful thing in here. The top is what they want, here's `BRK`:
+Pick "See what a nation wants to build, and what it can" and choose the nation. The top is what they want, here's `BRK`:
 
 ```
 Role ratios, and the share of the army that gives:
@@ -109,7 +105,7 @@ enable = {
 }
 ```
 
-[Reading the nation report](#reading-the-nation-report) explains the rest of it.
+See [Reading the nation report](#reading-the-nation-report) 
 
 ## Changing a Unit Type's Templates
 
