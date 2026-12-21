@@ -767,7 +767,7 @@ Paradox doesn't document how the AI decides how close a division is to a templat
 
 E.g. the template is 6 infantry, 3 militia and 2 support companies, so its size is 11. A division of just 4 militia shares 3 and has 1 too many, so it's 2 / 11 = 18%. An identical division is 100%, and one that's far too big can go below 0%.
 
-We also set `DIVISION_MATCH_ROLE_BOOST_FACTOR` in the defines, which should favour divisions that already have the right role. The game doesn't show what that does, so it isn't included here.
+You might also want to `DIVISION_MATCH_ROLE_BOOST_FACTOR` in the defines, which should favour divisions that already have the right role.
 
 ## Army Type Settings
 
@@ -791,7 +791,7 @@ Converting templates leave out any unit their `enable` doesn't guarantee the nat
 
 ## Using the Command Line
 
-This is optional, the menu does most of the same things. `chains`, `chain`, `ahead`, `simulate` and `progress` are only on the command line. Run these from the `oldworldblues` folder, after building it once with `cargo build --release` inside `scripts/hoi4-ai-lab` (or opening the menu). `hoi4-ai-lab` below is short for `scripts\hoi4-ai-lab\target\release\hoi4-ai-lab.exe`.
+ Run these from the `oldworldblues` folder, after building it once with `cargo build --release` inside `scripts/hoi4-ai-lab` (or opening the menu). `hoi4-ai-lab` below is short for `scripts\hoi4-ai-lab\target\release\hoi4-ai-lab.exe`.
 
 ```
 hoi4-ai-lab                                      opens the menu
@@ -837,8 +837,6 @@ hoi4-ai-lab generate                             writes the generated files
 
 2. When you're done, run `cargo fmt` to tidy the formatting, `cargo clippy` to look for mistakes, and `cargo test`. One test reads the chain example in this README, so it has to stay a real chain.
 
-3. Document every function, type and constant with a `///` comment, and each file with `//!` at the top. Comments inside a function start with a lowercase letter.
-
 `check` remembers the answers it has worked out in `target/possible-cache.bin`, so the second run is faster. It forgets them by itself whenever the program is rebuilt.
 
 ## Comparing Two Tests
@@ -863,7 +861,7 @@ What it compares:
 With `--tag` it also shows, run by run:
 
 - states gained and lost between saves, and what they brought or took with them.
-- what the nation was doing each month: at war or not, attacking or defending, in a civil war, how long since it last surrendered. Months are only compared with months in the same situation, and a situation one test never had is marked INCONCLUSIVE.
+- what the nation was doing each month, whether they were at war or not, attacking or defending, in a civil war, how long since it last surrendered. Months are only compared with months in the same situation, and a situation one test never had is marked inconclusive.
 - each war's casualties both ways, how long it had gone on, and how strong the enemy was. Enemy strength is a rough index, 100 for 10,000 soldiers and 50 military factories, that ignores equipment, terrain and allies.
 - divisions from one save to the next: kept, switched to another template, handed to another nation, or missing. A missing division may have been destroyed, disbanded or merged.
 
@@ -924,7 +922,7 @@ Wars in one run share a history and most groups come from few runs, so check the
 `publish` puts the two pages, with an index page linking them, on a branch of a repo of your choosing, such as `gh-pages` for GitHub Pages:
 
 1. Copy `publish.example.txt` to `publish.txt` in the same folder, and set `repo` to the repo the pages should go to. `publish.txt` is ignored by git, so your settings stay yours.
-2. Run `hoi4-ai-lab publish` from the `oldworldblues` folder. It pushes with your own git login.
+2. Run `hoi4-ai-lab publish` 
 3. The first time, turn on GitHub Pages for that repo: Settings, Pages, Deploy from a branch, and pick the branch. It prints the address the pages will be at.
 
 Each publish replaces the branch with a single commit of the latest pages, so don't keep anything else on it. Add `--no-push` to only get the pages ready in `target/publish`.
