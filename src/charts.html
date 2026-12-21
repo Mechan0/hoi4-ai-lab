@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overperformance</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-1: #ffffff;
+  --surface-2: #f6f6f6;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e4e4e4;
+  --series-1: #257de0;
+  --series-2: #f47230;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919;
+    --surface-2: #232323;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --grid: #333333;
+    --series-1: #338ced;
+    --series-2: #e76624;
+  }
+}
+body { margin: 0; }
+.viz-root { background: var(--surface-1); color: var(--text-primary); font: 13px/1.45 system-ui, sans-serif; padding: 24px 32px 48px; min-height: 100vh; box-sizing: border-box; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 36px 0 4px; }
+p.note { color: var(--text-secondary); margin: 0 0 12px; max-width: 900px; }
+.controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 8px 0 12px; }
+.controls label { color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; line-height: 1.4; }
+.years { position: relative; display: inline-block; width: 200px; height: 1.4em; margin: 0 10px 0 4px; }
+.years input { position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.years input::-webkit-slider-runnable-track { height: 3px; background: var(--grid); border-radius: 2px; }
+.years input + input::-webkit-slider-runnable-track { background: none; }
+.years input::-webkit-slider-thumb { pointer-events: auto; -webkit-appearance: none; width: 0.9em; height: 0.9em; margin-top: calc(1.5px - 0.45em); border-radius: 50%; background: var(--text-primary); cursor: pointer; }
+.years input::-moz-range-thumb { pointer-events: auto; width: 0.9em; height: 0.9em; border: none; border-radius: 50%; background: var(--text-primary); cursor: pointer; }
+.years input::-moz-range-track { height: 3px; background: var(--grid); }
+.years input + input::-moz-range-track { background: none; }
+select, input { font: inherit; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--grid); border-radius: 6px; padding: 3px 6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.panel { background: var(--surface-2); border-radius: 8px; padding: 8px 10px 4px; }
+.panel h3 { font-size: 13px; font-weight: 600; margin: 0; }
+h3[data-f], #formula { cursor: help; }
+h3[data-f] span { color: var(--text-secondary); font-weight: 400; margin-left: 4px; }
+.panel .sub { color: var(--text-secondary); font-size: 12px; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.axis line, .axis path { stroke: var(--grid); }
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--grid); border-radius: 6px; padding: 6px 8px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); display: none; white-space: nowrap; z-index: 2; }
+table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+th, td { padding: 3px 10px; text-align: right; border-bottom: 1px solid var(--grid); }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; }
+details summary { cursor: pointer; color: var(--text-secondary); margin-top: 8px; }
+img.flag { width: 21px; height: 13px; vertical-align: -2px; margin-right: 5px; image-rendering: auto; box-shadow: 0 0 0 1px var(--grid); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text-primary); }
+th.sortable[data-dir="asc"]::after { content: " \25B2"; font-size: 0.75em; }
+th.sortable[data-dir="desc"]::after { content: " \25BC"; font-size: 0.75em; }
+h2.folds { cursor: pointer; user-select: none; }
+h2.folds::before { content: "\25BE"; display: inline-block; width: 1em; color: var(--text-secondary); transition: transform 0.15s; }
+h2.folds.folded::before { transform: rotate(-90deg); }
+.folded-away { display: none !important; }
+.timelines { display: block; margin-bottom: 12px; }
+.timelines svg { display: block; }
+.legend { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.legend .key { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+h4 { margin: 14px 0 4px; font-size: 13px; }
+td.diff, th.diff { text-align: center; font-size: 0.92em; white-space: nowrap; }
+td.diff.up { color: #199679; }
+td.diff.down { color: #cf694b; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<h1 id="title">Overperformance</h1>
+<p class="note" id="intro"></p>
+<details class="note" style="max-width:900px;margin:0 0 12px"><summary>Where the data comes from</summary>
+<ul style="margin:6px 0 0;padding-left:20px">
+<li>The report reads each test folder it is given, one per test in owb_ai_tests.</li>
+<li>Inside a test, each folder named run_1, run_2 and so on is one game. Any other folder, such as a "kept" folder, is skipped.</li>
+<li>A run's saves are the files directly in its folder ending in .hoi4 or .hoi4.zst: the copies the test runner kept of the game's monthly autosave, named by year and month, such as 2279_04.hoi4.zst. The game's own working folder inside the run (user) is not read.</li>
+<li>A run needs at least two saves to be used. A run whose first save is a file already read, through another path, is read once.</li>
+<li>Every save must be one where the AI plays the watched nation too (the "observe" console command); one that isn't stops the report. Two saves on the same game day also stop it.</li>
+<li>Saves are read in date order. A run's results are kept and reused until any of these changes: its saves (name, size or time written), the tool itself, the mod's common, history and templates folders, its map files, the game's defines or the list of flag files.</li>
+<li>Runs are named by the game years of their first and last saves and their run folder: "2275–2284 run 4" is a run_4 folder whose saves run from 2275 to 2284.</li>
+</ul></details>
+
+<section data-page="results">
+<h2>Who was the most successful</h2>
+<p class="note">Nations rated by how they did against the opponents they actually met, so beating a strong nation counts for more than beating a weak one. 1500 is average, and a 400 point lead means coming out ahead about 91% of the time. Only nations seen in at least two games against at least two opponents, and linked to the others through common opponents, are listed.</p>
+<div class="controls"><label>Success at <select id="successMetric"></select></label><label>Wars started in <select id="successPeriod"></select></label></div>
+<p class="note" id="successNote"></p>
+<div id="successList" style="max-height:450px;overflow:auto"></div>
+</section>
+
+<section data-page="results">
+<h2>Strategy benchmark</h2>
+<div class="controls"><label>Expected result <select id="strategy">
+<option value="base">Material strength</option>
+<option value="historical">Historical strength against other opponents</option>
+<option value="full">Full joint forecast</option>
+</select></label></div>
+<p class="note" id="strategyNote"></p>
+</section>
+
+<section data-page="forecast">
+<h2>Which forecast to measure against</h2>
+<div class="controls"><label>Expected result <select id="forecast">
+<option value="full" selected>Full joint: prewar strength, nation ratings, army quality, coalitions and industry</option>
+<option value="material">Joint material: prewar strength and nation ratings</option>
+<option value="base">Prewar strength only</option>
+</select></label></div>
+<p class="note" id="forecastNote"></p>
+</section>
+
+<section data-page="forecast">
+<details open><summary>Forecast accuracy on comparable wars</summary>
+<p class="note">How far each forecast was from what happened, as mean squared error, so lower is better. Each game is scored by a forecast fitted without it. The bars show how much the full model improves on prewar strength alone: green to the right where it does better, orange to the left where it does worse. The war filters below apply.</p>
+<div class="controls"><label><input type="checkbox" id="equalWar" checked> weight each war equally (uncheck to weight each campaign equally)</label></div>
+<div id="btComparison" style="overflow-x:auto"></div></details>
+</section>
+
+<section data-page="both">
+<h2>Which wars to count</h2>
+<p class="note">These filters apply to every chart on this page below them, except the tables the tool works out over all wars ("What each measure adds" and "The selected forecast"). By default they leave out the 5% of wars where one side had over ten times the other's deployed IC, and wars where a side had fewer than 5 divisions, as those say little about how well either side fought. Empty a box for no limit.</p>
+<div class="controls">
+  <label>Started<span id="yearText" style="min-width:5.6em"></span><span class="years"><input type="range" id="fromYear" step="1"><input type="range" id="toYear" step="1"></span></label>
+  <label>Stronger side has at most <input type="number" id="maxRatio" value="10" min="1" step="0.5" style="width:4em"> times the other's deployed IC</label>
+  <label>At least <input type="number" id="minDivs" value="5" min="0" style="width:4em"> divisions on each side</label>
+  <label><input type="checkbox" id="noQuick"> leave out wars over within a month of starting</label>
+  <label><input type="checkbox" id="onlySingle"> single opponent throughout</label>
+  <label><input type="checkbox" id="onlyBorder"> shared prewar land border</label>
+</div>
+<p class="note" id="filterSummary"></p>
+</section>
+
+<section data-page="results">
+<h2>How confident are we in the expected results?</h2>
+<p class="note">Scored against the forecast picked above. A gap closed of 0% means it did no better than calling every war even.</p>
+<div id="confidence"></div>
+</section>
+
+<section data-page="results">
+<h2>Who does better than expected</h2>
+<p class="note">For each nation, main battalion type (the battalion type holding the most of its front line before the war), army plan (the army type its AI was set to build), kind of nation (raider, tribal, super mutant and so on, from the mod's nation flags) or infantry line, how many percentage points more of the outcome picked below it got than expected, averaged over its wars, with a 95% interval from how much its wars varied. "Infantry line within each nation" only counts nations that fought under more than one line, and measures each war from that nation's own average, so it compares lines without crediting a line for being picked by stronger nations. Wars within one run share a history, so when they come from few runs the interval is narrower than it should be.</p>
+<div class="controls">
+  <label>Outcome <select id="outcome"></select></label>
+  <label>Group by <select id="group"><option value="nation">nation</option><option value="army">main battalion type</option><option value="plan">army plan</option><option value="kind">kind of nation</option><option value="line">infantry line</option><option value="within">infantry line within each nation</option></select></label>
+  <label>At least <input type="number" id="minwars" value="5" min="1" style="width:4em"> wars</label>
+</div>
+<p class="note" id="formula"></p>
+<div id="ranking"></div>
+<details><summary>Table</summary><div id="rankingTable"></div></details>
+</section>
+
+<section data-page="results">
+<h2>Who fought better than expected in defeat?</h2>
+<div class="controls">
+<label>Outcome <select id="lossMetric"></select></label>
+<label>Nation tag <input id="lossTag" maxlength="3" style="width:4em"></label>
+<label>Lasted at least <input id="lossDays" type="number" min="0" value="0" style="width:5em"> days</label>
+<label>Loser had at most <input id="lossRatio" type="number" min="0" step="0.1" style="width:5em"> times the winner's deployed IC</label>
+</div>
+<p id="lossSummary" class="note"></p>
+<div id="lossChart" style="max-height:480px;overflow:auto"></div>
+<p class="note">Every side that surrendered first, in the wars counted above, by how much more of the outcome picked it got than expected: positive bars mean the loser did better than expected. Days before surrendering is compared with how long sides lasted in other games' wars of a similar balance of deployed IC between declarer and defender (under half, half to double, over double), capped at a year, and wars still going at the last save count up to that save.</p>
+</section>
+
+<section data-page="results">
+<h2>Absolute military results</h2>
+<p class="note">One row for each side of each war, straight from the saves, with no forecast involved. Casualties and equipment damage are between these two nations only. Divisions and states compare the save before the war with the last save the war was still going, across all of a nation's fronts, so other wars count too. A missing enemy division may have been disbanded rather than destroyed, and one handed to another nation still counts as there. Nations that split, or whose divisions couldn't all be read, are left out of these counts. Gear and staffing are from the first save after the war.</p>
+<div class="controls"><label>Nation tag <input id="actualTag" maxlength="3" style="width:5em"></label><label>Opponent <input id="actualFoe" maxlength="3" style="width:5em"></label></div>
+<p class="note">Expected days is how long sides lasted in other games' wars with a similar balance of strength, counting unfinished wars up to their last save, and capped at a year. A plus after the days means no surrender was seen, so the war lasted at least that long. Won and Lost mean one side surrendered before the other; No surrender means neither did while the two were at war, because the war was still going when the test ended or ended without either side surrendering.</p>
+<div id="actualResults" style="max-height:460px;overflow:auto"></div>
+</section>
+
+<section data-page="forecast">
+<h2>Does strength transfer to new opponents?</h2>
+<p class="note">Whether a nation's strength carries over to opponents it hasn't fought before. Each war counts once. Familiar means the same two nations fought in another game. The first columns compare the full forecast with calling it even, using material strength where the full forecast isn't available. The last columns compare the ratings with and without every war between the two nations, for pairs that met more than once and are still linked through other opponents. Pairs with no such link are counted on their own. Lower mean squared error is better.</p>
+<p id="transferAccuracy" class="note"></p>
+<div id="transfer" style="overflow:auto"></div>
+</section>
+
+<section data-page="results">
+<h2>Biggest rivalries</h2>
+<p class="note">The pairings with the most factories between them, among pairings that fought at least the number of wars set here, counting the wars kept by the filters above. Figures are averages at the save before each war, split by who won, so you can see what the winner had that the loser didn't. A war counts as won when the enemy surrendered first; wars with no surrender either way are listed but left out of the averages. In a coalition war only the two leaders count as a pairing: the two nations that were each other's strongest enemy by deployed IC, so an ally that joined a big war isn't a rival of the other side. The rows marked with allies add each leader's allies in that war to its own figures.</p>
+<div class="controls"><label>Show the top <input type="number" id="rivalCount" value="3" min="1" style="width:4em"> pairings</label><label>involving nation tag <input id="rivalTag" maxlength="3" style="width:4em"></label><label>At least <input type="number" id="rivalMin" value="5" min="1" style="width:4em"> wars together</label></div>
+<p class="note" id="rivalSummary"></p>
+<div id="rivals"></div>
+</section>
+
+<section data-page="results">
+<h2>What the armies were made of</h2>
+<p class="note">Each side's army at the save before the war, by battalion type: its share of the front-line combat width, and its share of the IC deployed in the army's divisions. The IC is the equipment each division actually held, at what each version costs, given to the battalions and support companies that need that equipment in proportion to how much of it each needs. So expensive battalions such as power armour or behemoths take a bigger share of the IC than of the line, and missing equipment counts for nothing. Counts the wars kept by the filters above.</p>
+<div class="controls"><label>Overperformance in <select id="mixOutcome"></select></label><label>At least <input type="number" id="mixMin" value="10" min="1" style="width:4em"> sides</label></div>
+<h3>By main battalion type</h3>
+<p class="note">Sides grouped by the battalion type holding the most of their line. "Of the line" and "of the IC" are how much of the army that type made up, on average.</p>
+<div id="mixMain" style="overflow:auto"></div>
+<h3>Every battalion type</h3>
+<p class="note">How much of all the front line and all the IC fielded across these sides each type took, and how the sides that leaned on it did: the average overperformance of sides where it held at least a quarter of the line.</p>
+<div id="mixAll" style="max-height:450px;overflow:auto"></div>
+<h3>Kind against kind</h3>
+<p class="note">Wars between kinds of nation, from the mod's nation flags such as raider, tribal or super mutant, from the first kind's side. A nation can have more than one kind; each combination counts as its own kind here.</p>
+<div id="mixKinds" style="max-height:450px;overflow:auto"></div>
+</section>
+
+<section data-page="forecast">
+<h2>Equipment sustainability</h2>
+<p class="note">Each run is scored by rates worked out from the other runs, and each column adds one more thing the rate depends on. Lower is better: mean squared error weighted by IC, times a million. Gain is how much better the last column does than one rate for everything. Whether a division moved is only known once the month is over, so none of this goes into the forecasts.</p>
+<div id="depletionFit"></div>
+</section>
+
+<section data-page="forecast">
+<h2>Nation ratings from head-to-head results</h2>
+<p class="note">A Bradley–Terry rating: each nation gets one score, fitted so the gap between two scores gives the share each side is expected to take of a war between them. Nations are grouped by who is linked to whom through common opponents, so only compare scores within a group. 1500 is the middle, and a 400 point lead means an expected share of about 91%. Each war counts once, and periods go by the year a war began. These controls only change this chart.</p>
+<div class="controls"><label>Rating <select id="btMetric"></select></label><label>Period <select id="btPeriod"></select></label><label><input type="checkbox" id="btSingle"> Single opponent throughout</label><label><input type="checkbox" id="btSupport" checked> At least two games and two opponents</label></div>
+<p id="btSummary" class="note"></p>
+<p class="note">Evidence warns when a nation has fewer than three opponents or games, or a range over 100 points. The range is how far its score moves when each game is left out in turn, so it shows how much a score rests on one game. It isn't a confidence interval, and leaving a game out can split a group. Lower prediction error is better.</p>
+<div style="max-height:450px;overflow:auto" id="btRanks"></div>
+</section>
+
+<section data-page="forecast">
+<h2>Which army qualities predict overperformance?</h2><p class="note">The full model already takes these qualities into account, so with it picked the charts only show what is left over. Pick joint material to see how army quality relates to results before that.</p>
+<p class="note">Each dot is one side of a war. Across: how much better that side's army was than the enemy's, by the measure picked below. Up: how many percentage points more of the outcome it got than expected. The line is the least-squares fit, and r is the correlation between the two.</p>
+<div class="controls">
+  <label>Army quality measure <select id="quality"></select></label>
+  <label><input type="checkbox" id="fresh" checked> only wars that started at most 31 days after a save, so the armies were measured close to the start</label>
+</div>
+<p class="note" id="qualityNote"></p>
+<div class="grid" id="scatter"></div>
+</section>
+
+<section data-page="forecast">
+<h2>Does border terrain improve the forecast?</h2>
+<p class="note" id="terrainNote"></p>
+<div id="terrainTable"></div>
+<h2>What each measure adds to the forecast</h2>
+<p class="note">One forecast of each outcome from who declared the war, the two sides' sizes and terrain, and another with every army quality measure added, both scored on games the fit never saw. Each bar is how much worse the second forecast gets when that one measure is left out again: the longer the bar, the more that measure tells you that the others don't. A measure that mostly repeats another one gets a short bar even if it lines up well with the outcome on its own. A bar below zero means the forecast does better without it.</p>
+<div class="controls"><label>Outcome <select id="addOutcome"></select></label></div>
+<p class="note" id="addSummary"></p>
+<div id="adds"></div>
+<details><summary>Table</summary><div id="addsTable"></div></details>
+<h3>The selected forecast</h3>
+<p class="note">For each outcome, the forecast keeps only the measures that make it better on the wars that say most about strategy: the stronger side's deployed IC at most twice the other's, and not over within a month. Measures are left out one at a time, each time the one whose leaving out helps most, until leaving out any other would make it worse. Later wars can count for more in the fit: each year after the first counts the "per year" factor more than the one before, picked by the same test. Choosing measures and scoring them on the same games flatters the result, so "checked" chooses them on half the games and scores them on the other half; that is the number to trust. All errors are mean squared errors on games the fit never saw, lower is better.</p>
+<div id="selectedTable" style="overflow-x:auto"></div>
+
+<h2>How well the expectation matches what happened</h2>
+<p class="note">Every side of every war, grouped by its expected share of the outcome in steps of 10%, against the average share it actually got. Dots on the dashed diagonal mean the expectation is right on average, and dots above it mean sides got more than expected.</p>
+<div class="grid" id="calibration"></div>
+</section>
+
+<div id="tip"></div>
+</div>
+<script>
+const DATA = /*DATA*/;
+const PAGE = '/*PAGE*/';
+document.querySelectorAll('[data-page]').forEach(s => { s.hidden = s.dataset.page !== 'both' && s.dataset.page !== PAGE; });
+document.title = $id('title').textContent = PAGE === 'forecast' ? 'Overperformance: how the forecast is built' : 'Overperformance';
+function $id(id) { return document.getElementById(id); }
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => (v >= 0 ? '+' : '') + v.toFixed(d);
+$('terrainNote').textContent = `Complete prewar borders for ${DATA.known} of ${DATA.wars} wars. Each province counts once per side. The model compares attack penalties on the two sides and tests whether difficult terrain affects the declarer. Positive gains mean lower error with terrain. These results use all runs and raw outcomes before shrinkage.`;
+$('terrainTable').innerHTML = '<table><thead><tr><th>Outcome</th><th>Wars</th><th>Sizes and declarer</th><th>With terrain</th><th>Gain in MSE</th></tr></thead><tbody>' + DATA.terrain.map((r,i)=> r ? `<tr><td>${DATA.outcomes[i]}</td><td>${r[0]}</td><td>${r[1].toFixed(6)}</td><td>${r[2].toFixed(6)}</td><td>${fmt(r[1]-r[2],6)}</td></tr>` : '').join('') + '</tbody></table>';
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; const w = tip.offsetWidth; let x = e.clientX + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+function hideTip() { tip.style.display = 'none'; }
+function counted() {
+  const num = id => { const v = $(id).value; return v === '' ? null : +v; };
+  const from = num('fromYear'), to = num('toYear'), ratio = num('maxRatio'), divs = num('minDivs'), quick = $('noQuick').checked;
+  const single = $('onlySingle').checked, border = $('onlyBorder').checked;
+  return DATA.rows.filter(r =>
+    (from == null || r.year >= from) && (to == null || r.year <= to) &&
+    (ratio == null || Math.abs(r.ic) <= Math.log(Math.max(1, ratio))) &&
+    (divs == null || Math.min(r.divs[0], r.divs[1]) >= divs) &&
+    (!quick || r.ended == null || r.ended > 31) &&
+    (!single || r.single) &&
+    (!border || r.hasBorder));
+}
+const named = t => DATA.names[t] ? `${DATA.names[t]} (${t})` : t;
+function runLabel(i) {
+  const found = (DATA.runLabels || [])[i];
+  return found ? `${found[0]}–${found[1]} run ${found[2]}` : `run ${i + 1}`;
+}
+const flagUrls = {};
+function flagUrl(t) {
+  if (t in flagUrls) return flagUrls[t];
+  const f = (DATA.flags || {})[t];
+  if (!f) return flagUrls[t] = null;
+  const [w, h, data] = f, bytes = Uint8ClampedArray.from(atob(data), c => c.charCodeAt(0));
+  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').putImageData(new ImageData(bytes, w, h), 0, 0);
+  return flagUrls[t] = canvas.toDataURL();
+}
+const flagImg = t => { const u = flagUrl(t); return u ? `<img class="flag" src="${u}" alt="">` : ''; };
+const nameHtml = t => flagImg(t) + esc(named(t));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const btHelp = {
+  'Strategic':'Who surrendered first, excluding unresolved or simultaneous outcomes. Higher ratings favor surviving.',
+  'Combat':'Share of recorded casualties inflicted.',
+  'Manpower efficiency':'Casualties inflicted per deployed soldier compared with the opponent.',
+  'Equipment efficiency':'Equipment damage score per IC on the front with the opponent, compared with the opponent.'
+};
+for (const [id,key] of [['btMetric','metric'],['btPeriod','period']]) {
+  for (const v of new Set(DATA.ratings.map(t=>t[key]))) $(id).add(new Option(v,v));
+}
+function drawRatings(){
+  const t=DATA.ratings.find(t=>t.metric===$('btMetric').value && t.period===$('btPeriod').value && t.single===$('btSingle').checked);
+  $('btRanks').innerHTML='';
+  if(!t){$('btSummary').textContent='No eligible comparisons.';return;}
+  const stats=t.errors ? 'Equal-game mean squared error for even odds, prewar strength and rating respectively is '+t.errors.map(x=>x.toFixed(5)).join(', ')+'.' : 'No connected held-out comparisons.';
+  $('btSummary').textContent=btHelp[t.metric]+' '+t.wars+' wars. '+t.covered+' held-out comparisons connected across '+t.folds+' games. '+stats;
+  const rows=t.rows.filter(r=>!$('btSupport').checked || (r.runs>=2 && r.foes>=2));
+  $('btRanks').innerHTML=rows.length ? '<table><thead><tr><th>Group</th><th>Nation</th><th>Rating</th><th>Leave-one-out range</th><th>Wars</th><th>Opponents</th><th>Top opponent share</th><th>Games</th><th>Evidence</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${r.group+1} (${r.size} nations)</td><td>${nameHtml(r.tag)}</td><td>${r.score}</td><td>${r.range?r.range.join(' – '):'—'}</td><td>${r.wars}</td><td>${r.foes}</td><td>${Math.round(100*r.most/r.wars)}%</td><td>${r.runs}</td><td>${r.most*2>r.wars?'One opponent dominates':r.foes<3?'Few opponents':r.runs<3?'Few games':r.range&&r.range[1]-r.range[0]>100?'Sensitive':'Broader sample'}</td></tr>`).join('')+'</tbody></table>' : 'No nations meet the support filter.';
+}
+for(const id of ['btMetric','btPeriod','btSupport','btSingle']) $(id).addEventListener('change',drawRatings);
+drawRatings();
+const successName = {Strategic: 'surviving wars (enemy surrendered first)', Combat: 'casualties inflicted', 'Manpower efficiency': 'casualties inflicted per soldier deployed', 'Equipment efficiency': 'equipment damage per deployed IC'};
+for (const v of new Set(DATA.ratings.map(t => t.metric))) $('successMetric').add(new Option(successName[v] || v, v));
+for (const v of new Set(DATA.ratings.map(t => t.period))) $('successPeriod').add(new Option(v === 'All' ? 'any year' : v, v));
+function drawSuccess() {
+  const t = DATA.ratings.find(t => t.metric === $('successMetric').value && t.period === $('successPeriod').value && !t.single);
+  if (!t) { $('successList').innerHTML = '<p class="note">No ratings for this choice.</p>'; $('successNote').textContent = ''; return; }
+  const supported = t.rows.filter(r => r.runs >= 2 && r.foes >= 2);
+  const counts = new Map();
+  for (const r of supported) counts.set(r.group, (counts.get(r.group) || 0) + 1);
+  const main = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const list = supported.filter(r => r.group === main).sort((a, b) => b.score - a.score);
+  $('successNote').textContent = `${list.length} nations from ${t.wars} wars.` + (supported.length > list.length ? ` ${supported.length - list.length} more never met this group's nations through common opponents, so they can't be compared and are left out.` : '');
+  $('successList').innerHTML = '<table><tr><th>rank</th><th>nation</th><th>rating</th><th>wars</th><th>opponents</th></tr>' + list.map((r, i) => `<tr><td>${i + 1}</td><td>${nameHtml(r.tag)}</td><td>${r.score}</td><td>${r.wars}</td><td>${r.foes}</td></tr>`).join('') + '</table>';
+}
+['successMetric', 'successPeriod'].forEach(id => $(id).addEventListener('change', drawSuccess));
+drawSuccess();
+function drawConfidence() {
+  const rows = counted();
+  $('confidence').innerHTML = '<table><tr><th>outcome</th><th>wars</th><th>gap closed against calling it even</th><th>side expected to do better did</th></tr>' + DATA.outcomes.map((name, o) => {
+    const p = rows.filter(r => r.o[o] != null && r.e[o] != null);
+    if (p.length < 20) return `<tr><td>${esc(name)}</td><td>${p.length / 2}</td><td colspan="2">too few wars</td></tr>`;
+    const even = p.reduce((s, r) => s + (r.o[o] - .5) ** 2, 0), err = p.reduce((s, r) => s + (r.o[o] - r.e[o]) ** 2, 0);
+    const called = p.filter(r => Math.abs(r.e[o] - .5) > 1e-9 && Math.abs(r.o[o] - .5) > 1e-9);
+    const right = called.filter(r => (r.e[o] > .5) === (r.o[o] > .5)).length;
+    return `<tr><td>${esc(name)}</td><td>${p.length / 2}</td><td>${(100 * (1 - err / even)).toFixed(0)}%</td><td>${called.length ? (100 * right / called.length).toFixed(0) + '%' : '-'}</td></tr>`;
+  }).join('') + '</table>';
+}
+function drawDepletion(checks) {
+  const box = document.getElementById('depletionFit');
+  if (!checks.length) {
+    box.textContent = 'Needs matched monthly observations in at least two runs.';
+    return;
+  }
+  const average = checks[0][1].map((_, j) => checks.reduce((sum, [, errors]) => sum + errors[j], 0) / checks.length);
+  const row = ([run, errors]) => {
+    const gain = errors[0] - errors[5];
+    return `<tr><td>${typeof run === 'number' ? runLabel(run - 1) : run}</td>${errors.map(v => `<td>${v.toFixed(2)}</td>`).join('')}<td>${gain > 0 ? '+' : ''}${gain.toFixed(2)}</td></tr>`;
+  };
+  box.innerHTML = `<table><thead><tr><th>Run</th><th>Pooled</th><th>Equipment type</th><th>Movement</th><th>Rough terrain</th><th>Reliability</th><th>Specific terrain</th><th>Gain</th></tr></thead><tbody>${checks.map(row).join('')}</tbody><tfoot>${row(['Mean', average])}</tfoot></table>`;
+}
+drawDepletion(DATA.depletion);
+
+function drawRivals() {
+  const min = Math.max(1, +$('rivalMin').value || 5), groups = new Map();
+  for (const r of counted().filter(r => r.first && r.sizes && r.leaders !== false)) {
+    const key = [...r.t].sort().join(' ');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+  const ic = r => r.sizes[0][0] + r.sizes[0][1] + r.sizes[1][0] + r.sizes[1][1];
+  const tag = $('rivalTag').value.trim().toUpperCase(), count = Math.max(1, +$('rivalCount').value || 3);
+  const eligible = [...groups.entries()].filter(([k, w]) => w.length >= min && (!tag || k.split(' ').includes(tag)))
+    .map(([k, w]) => ({ tags: k.split(' '), wars: w, ic: w.reduce((s, r) => s + ic(r), 0) / w.length }))
+    .sort((a, b) => b.ic - a.ic);
+  const top = eligible.slice(0, count);
+  $('rivalSummary').textContent = `Showing ${top.length} of ${eligible.length} pairings${tag ? ` involving ${tag}` : ''}.`;
+  if (!top.length) { $('rivals').innerHTML = '<p class="note">No pairing fought that many wars among the wars counted.</p>'; timelineWars.length = 0; return; }
+  timelineWars.length = 0;
+  const num = v => v == null || !isFinite(v) ? '-' : Math.abs(v) >= 100 ? Math.round(v).toLocaleString() : v.toFixed(1);
+  const mean = (list, f) => list.length ? list.reduce((s, r) => s + f(r), 0) / list.length : null;
+  const sizes = [['civilian factories', 0], ['military factories', 1], ['manpower in the field', 2], ['divisions', 3], ['deployed IC', 4], ['fighters', 5], ['other planes', 6]];
+  const edges = [['equipment, technology, doctrine and spirits', 3, 'x'], ['battle simulation', 4, 'odds'], ['border held', 13, 'pts'], ['coalition divisions', 17, 'x'], ['coalition deployed IC', 19, 'x'], ['coalition fighters', 20, 'x1']];
+  const edgeText = (v, kind) => v == null || !isFinite(v) ? '-' : kind === 'pts' ? fmt(100 * v, 0) + '%' : kind === 'odds' ? (100 / (1 + Math.exp(-v))).toFixed(0) + '% of losses on the other side' : kind === 'x1' ? Math.exp(v).toFixed(2) + 'x (one plus planes)' : Math.exp(v).toFixed(2) + 'x';
+  $('rivals').innerHTML = top.map((p, index) => {
+    const [A, B] = p.tags;
+    const side = r => r.t[0] === A ? 0 : 1;
+    const result = r => { if (r.victor == null) return null; return side(r) === r.victor ? 'A' : 'B'; };
+    const aWon = p.wars.filter(r => result(r) === 'A'), bWon = p.wars.filter(r => result(r) === 'B');
+    const open = p.wars.length - aWon.length - bWon.length;
+    const own = (r, who) => who === 'A' ? side(r) : 1 - side(r);
+    const pair = (va, vb) => {
+      const d = va == null || vb == null || !isFinite(va - vb) ? null : va - vb;
+      const cell = d == null || Math.abs(d) < 0.05 ? '<td class="diff">-</td>' : `<td class="diff ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '−'}${num(Math.abs(d))}</td>`;
+      return `<td>${num(va)}</td>${cell}<td>${num(vb)}</td>`;
+    };
+    const sizeRows = sizes.map(([label, k]) => `<tr><td>${label}</td>${[aWon, bWon].map(list => pair(mean(list, r => r.sizes[own(r, 'A')][k]), mean(list, r => r.sizes[own(r, 'B')][k]))).join('')}</tr>`).join('');
+    const allied = r => r.alliance && r.alliance.some((s, i) => s.some((v, k) => Math.abs(v - r.sizes[i][k]) > .5));
+    const coalitions = p.wars.filter(allied).length;
+    const allianceRows = coalitions ? `<tr><th colspan="7">with allies (${coalitions} of the ${p.wars.length} wars had any)</th></tr>` + sizes.map(([label, k]) => `<tr><td>${label}, with allies</td>${[aWon, bWon].map(list => pair(mean(list, r => (r.alliance || r.sizes)[own(r, 'A')][k]), mean(list, r => (r.alliance || r.sizes)[own(r, 'B')][k]))).join('')}</tr>`).join('') : '';
+    const edgeRows = edges.map(([label, q, kind]) => `<tr><td>${nameHtml(A)} over ${nameHtml(B)}: ${label}</td>${[aWon, bWon].map(list => `<td colspan="3">${edgeText(mean(list.filter(r => r.q[q] != null), r => side(r) === 0 ? r.q[q] : -r.q[q]), kind)}</td>`).join('')}</tr>`).join('');
+    const mixRows = [aWon, bWon].map(list => `<td>${topMix(list.map(r => r.mix[own(r, 'A')]))}</td><td></td><td>${topMix(list.map(r => r.mix[own(r, 'B')]))}</td>`).join('');
+    const wars = p.wars.slice().sort((x, y) => x.year - y.year).map(r => { const a = side(r), b = 1 - a, w = result(r); return `<tr><td>${r.year}</td><td>${runLabel(r.run)}</td><td>${w === 'A' ? nameHtml(A) : w === 'B' ? nameHtml(B) : 'no surrender'}</td><td>${num(r.sizes[a][4])}</td><td>${num(r.sizes[b][4])}</td><td>${allied(r) ? num(r.alliance[a][4]) : '-'}</td><td>${allied(r) ? num(r.alliance[b][4]) : '-'}</td><td>${num(r.sizes[a][3])}</td><td>${num(r.sizes[b][3])}</td><td>${r.duration == null ? '-' : r.duration}</td></tr>`; }).join('');
+    return `<h3>${nameHtml(A)} against ${nameHtml(B)}</h3><p class="note">${p.wars.length} wars, ${num(p.ic)} factories between them on average. ${nameHtml(A)} won ${aWon.length}, ${nameHtml(B)} won ${bWon.length}${open ? `, ${open} with no surrender` : ''}.</p>` +
+      `<table><tr><th></th><th colspan="3">when ${nameHtml(A)} won (${aWon.length})</th><th colspan="3">when ${nameHtml(B)} won (${bWon.length})</th></tr><tr><th>average before the war</th><th>${esc(A)}</th><th class="diff"></th><th>${esc(B)}</th><th>${esc(A)}</th><th class="diff"></th><th>${esc(B)}</th></tr>${sizeRows}${allianceRows}<tr><td>main battalion types (of the line, of the IC)</td>${mixRows}</tr>${edgeRows}</table>` +
+      timelineBox(p, A, B, index, side, result) +
+      `<details><summary>Each war</summary><table><tr><th>year</th><th>run</th><th>won</th><th>${esc(A)} deployed IC</th><th>${esc(B)} deployed IC</th><th>${esc(A)} with allies</th><th>${esc(B)} with allies</th><th>${esc(A)} divisions</th><th>${esc(B)} divisions</th><th>days</th></tr>${wars}</table></details>`;
+  }).join('');
+  timelineWars.forEach((_, i) => drawTimeline(i));
+}
+['rivalMin', 'rivalCount', 'rivalTag'].forEach(id => $(id).addEventListener('input', drawRivals));
+const timelineWars = [];
+function timelineBox(p, A, B, index, side, result) {
+  const monthly = r => { const tl = r.timeline || []; return tl.length >= 3 && tl.every((q, i) => !i || q[0] - tl[i - 1][0] <= 45); };
+  const wars = p.wars.filter(monthly).sort((x, y) => y.timeline.length - x.timeline.length || x.year - y.year);
+  timelineWars[index] = { wars, A, B, side };
+  const left = p.wars.length - wars.length;
+  const skipped = left ? ` ${left} of the ${p.wars.length} wars ${left === 1 ? 'is' : 'are'} left out, as ${left === 1 ? 'it was' : 'they were'} over within a couple of months or ${left === 1 ? 'its' : 'their'} run only kept a save each year.` : '';
+  if (!wars.length) return `<h4>Month by month</h4><p class="note">None of these wars has a save each month for long enough to chart.${skipped}</p>`;
+  const options = wars.map((r, i) => { const w = result(r); return `<option value="${i}">${r.year}, ${runLabel(r.run)}: ${w === 'A' ? esc(named(A)) + ' won' : w === 'B' ? esc(named(B)) + ' won' : 'no surrender'}, ${Math.round(r.timeline[r.timeline.length - 1][0] / 30.4)} months</option>`; }).join('');
+  return `<h4>Month by month</h4><p class="note">One point for each month, from the monthly saves, which are the finest the game keeps, longest war first. Each measure has its own scale, on one shared time axis. Below them, every other nation at war with each side's enemy while this war ran, from the first to the last month it was seen at war; a nation fighting that enemy in a separate war counts too, as the save doesn't say which war a nation joined.${skipped}</p><div class="controls"><label>War <select class="timelinePick" data-p="${index}">${options}</select></label><label>View <select class="timelineView" data-p="${index}"><option value="combat">Combat</option><option value="sustain">Sustainability</option></select></label>` +
+    `<span class="legend"><span class="key" style="background:var(--series-1)"></span>${nameHtml(A)}</span><span class="legend"><span class="key" style="background:var(--series-2)"></span>${nameHtml(B)}</span></div>` +
+    `<div class="timelines" id="timeline${index}"></div>`;
+}
+// A curve through every point that rises or falls only where the points do, so it never shows a
+// value between two months beyond what either month recorded (monotone cubic, Fritsch–Carlson).
+function smoothPath(pts) {
+  const n = pts.length, f = v => v.toFixed(1);
+  if (n < 3) return pts.map(([px, py], i) => `${i ? 'L' : 'M'}${f(px)} ${f(py)}`).join('');
+  const d = pts.slice(1).map(([px, py], i) => (py - pts[i][1]) / ((px - pts[i][0]) || 1));
+  const m = pts.map((_, i) => i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const k = 3 / Math.sqrt(s); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; }
+  }
+  let path = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], h = (x1 - x0) / 3;
+    path += `C${f(x0 + h)} ${f(y0 + m[i] * h)} ${f(x1 - h)} ${f(y1 - m[i + 1] * h)} ${f(x1)} ${f(y1)}`;
+  }
+  return path;
+}
+function drawTimeline(index) {
+  const box = $('timeline' + index), pick = document.querySelector(`.timelinePick[data-p="${index}"]`);
+  if (!box || !pick) return;
+  const { wars, side } = timelineWars[index], r = wars[+pick.value];
+  const a = side(r), b = 1 - a;
+  const sustain = document.querySelector(`.timelineView[data-p="${index}"]`).value === 'sustain';
+  const points = r.timeline.map((point, i) => {
+    const pair = r.sustain[i];
+    return [...point, ...pair[0].flatMap((v, j) => [v, pair[1][j]])];
+  });
+  const series = sustain ? [
+    ['Available manpower pool', 11], ['Manpower in training', 23],
+    ['Field equipment filled (%)', 9],
+    ['Stockpile IC, all recognized equipment', 13], ['Measured production at base speed (IC per 30 days)', 15],
+    ['Observed monthly depletion (IC)', 17], ['Expected monthly depletion from other runs (IC)', 19],
+    ['Matched equipment at start of interval (IC)', 21]
+  ].filter(([, k]) => points.some(p => p[k] != null || p[k + 1] != null)) : [['deployed IC', 1], ['Manpower in the field', 25], ['casualties inflicted, running total', 3], ['equipment damage dealt, running total', 5], ['provinces captured from the other, running total', 7]];
+  const members = (r.members || [[], []]).flatMap((list, s) => list.map(([tag, from, to]) => ({ tag, from, to, side: s === 0 ? a : b }))).sort((x, y) => (x.side === a ? 0 : 1) - (y.side === a ? 0 : 1) || x.from - y.from);
+  const w = 900, panel = 140, gap = 28, lane = 17, m = { l: 64, r: 16, t: 18, b: 34 };
+  const strip = members.length ? 30 + members.length * lane : 0;
+  const plotBottom = m.t + series.length * (panel + gap) - gap, h = plotBottom + strip + m.b;
+  const lastDay = points[points.length - 1][0] || 1, x = d => m.l + d / lastDay * (w - m.l - m.r);
+  const short = v => Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? (v / 1e3).toFixed(Math.abs(v) >= 1e4 ? 0 : 1) + 'k' : Math.round(v).toString();
+  let svg = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">`;
+  const months = lastDay / 30.4;
+  for (let mo = 0; mo <= months + 1e-9; mo++) svg += `<line x1="${x(mo * 30.4)}" x2="${x(mo * 30.4)}" y1="${m.t}" y2="${h - m.b}" stroke="var(--grid)" stroke-opacity="${mo % 6 ? 0.45 : 1}"/>`;
+  series.forEach(([label, k], s) => {
+    const top = m.t + s * (panel + gap), bottom = top + panel;
+    const hi = k === 9 ? 100 : Math.max(1, ...points.map(p => Math.max(p[k + a], p[k + b])));
+    const y = v => bottom - v / hi * panel;
+    svg += `<text x="${m.l}" y="${top - 5}" style="fill:var(--text-primary)">${label}</text>`;
+    for (const t of ticks(0, hi, 3)) svg += `<line x1="${m.l}" x2="${w - m.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${short(t)}</text>`;
+    for (const [col, color] of [[k + b, 'var(--series-2)'], [k + a, 'var(--series-1)']]) {
+      const segments = [[]];
+      for (const p of points) {
+        if (p[col] == null) segments.push([]);
+        else segments[segments.length - 1].push([x(p[0]), y(p[col])]);
+      }
+      svg += `<path d="${segments.filter(s => s.length).map(smoothPath).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+      svg += points.filter(p => p[col] != null).map(p => `<circle cx="${x(p[0]).toFixed(1)}" cy="${y(p[col]).toFixed(1)}" r="2.6" fill="${color}" stroke="var(--surface-1)" stroke-width="1"/>`).join('');
+    }
+  });
+  if (members.length) {
+    svg += `<text x="${m.l}" y="${plotBottom + 22}" style="fill:var(--text-primary)">coalition members, from first to last month seen at war with the other side</text>`;
+    members.forEach((n, i) => {
+      const y0 = plotBottom + 30 + i * lane, x0 = x(n.from), x1 = Math.max(x(n.to), x0 + 4), color = n.side === a ? 'var(--series-1)' : 'var(--series-2)';
+      const flag = flagUrl(n.tag), label = `${n.tag}${DATA.names[n.tag] ? ' ' + DATA.names[n.tag] : ''}`;
+      svg += `<rect x="${x0}" y="${y0 + 2}" width="${x1 - x0}" height="${lane - 5}" rx="3" fill="${color}" fill-opacity="0.35" stroke="${color}"/>`;
+      const inside = x1 - x0 > 150, lx = inside ? x0 + 5 : x1 + 5;
+      if (flag) svg += `<image href="${flag}" x="${lx}" y="${y0 + 3}" width="16" height="10"/>`;
+      svg += `<text x="${lx + (flag ? 20 : 0)}" y="${y0 + 12}" style="fill:var(--text-primary)">${esc(label)}</text>`;
+    });
+  }
+  const step = months > 24 ? 6 : months > 8 ? 3 : 1;
+  for (let mo = 0; mo <= months + 1e-9; mo += step) svg += `<text x="${x(mo * 30.4)}" y="${h - m.b + 16}" text-anchor="middle">${mo}</text>`;
+  svg += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">months since the war began</text>`;
+  svg += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${h - m.b}" stroke="var(--text-secondary)" visibility="hidden"/><rect class="hit" x="${m.l}" y="${m.t}" width="${w - m.l - m.r}" height="${h - m.t - m.b}" fill="transparent"/></svg>`;
+  const note = sustain ? `<p class="note">Available manpower is the pools of the nation's own states added up, and training the soldiers already given to land divisions in the queue. Both cover the whole nation, other fronts included. Production uses each line's efficiency from the save, before output bonuses. Stock can include equipment the army can't use. Depletion is how much equipment the same divisions lost over a month, in plains, desert, hills and mountains: new equipment arriving can hide losses, and equipment handed over can look like one. A gap is a month without a save.</p>` : '';
+  box.innerHTML = note + svg;
+  const el = box.querySelector('svg'), cross = el.querySelector('.cross');
+  el.addEventListener('mousemove', e => {
+    const rect = el.getBoundingClientRect(), d = ((e.clientX - rect.left) * w / rect.width - m.l) / (w - m.l - m.r) * lastDay;
+    const p = points.reduce((best, q) => Math.abs(q[0] - d) < Math.abs(best[0] - d) ? q : best);
+    cross.setAttribute('x1', x(p[0])); cross.setAttribute('x2', x(p[0])); cross.setAttribute('visibility', 'visible');
+    const rows = series.map(([label, k]) => `<tr><td>${label.replace(', running total', '')}</td><td>${p[k + a] == null ? '-' : p[k + a].toLocaleString(undefined, {maximumFractionDigits: 2})}</td><td>${p[k + b] == null ? '-' : p[k + b].toLocaleString(undefined, {maximumFractionDigits: 2})}</td></tr>`).join('');
+    const inWar = s => members.filter(n => n.side === s && n.from <= p[0] && n.to >= p[0]).map(n => esc(n.tag)).join(', ') || 'none';
+    const allies = members.length ? `<tr><td>allies at war</td><td style="white-space:normal;max-width:160px">${inWar(a)}</td><td style="white-space:normal;max-width:160px">${inWar(b)}</td></tr>` : '';
+    showTip(e, `<b>Month ${Math.round(p[0] / 30.4)}</b><table><tr><th></th><th>${flagImg(r.t[a])}${esc(r.t[a])}</th><th>${flagImg(r.t[b])}${esc(r.t[b])}</th></tr>${rows}${allies}</table>`);
+  });
+  el.addEventListener('mouseleave', () => { cross.setAttribute('visibility', 'hidden'); hideTip(); });
+}
+$('rivals').addEventListener('input', e => { if (e.target.matches('.timelinePick, .timelineView')) drawTimeline(+e.target.dataset.p); });
+function unitName(u) { return u ? u.replace(/_/g, ' ') : '-'; }
+function kindName(k) { return !k ? '-' : k.split('+').map(s => s.replace(/^is_/, '').replace(/_/g, ' ')).join(' + '); }
+function pct(v) { return v == null || !isFinite(v) ? '-' : (100 * v).toFixed(0) + '%'; }
+function meanMix(mixes) {
+  const sum = new Map();
+  for (const m of mixes) for (const [u, w, ic] of m || []) { const s = sum.get(u) || [0, 0]; s[0] += w; s[1] += ic; sum.set(u, s); }
+  return [...sum.entries()].map(([u, s]) => [u, s[0] / mixes.length, s[1] / mixes.length]).sort((a, b) => b[1] - a[1]);
+}
+function topMix(mixes) {
+  if (!mixes.length) return '-';
+  return meanMix(mixes).filter(m => m[1] > 0).slice(0, 3).map(([u, w, ic]) => `${esc(unitName(u))} ${pct(w)}, ${pct(ic)}`).join('<br>');
+}
+DATA.outcomes.forEach((o, i) => $('mixOutcome').add(new Option(o, i)));
+$('mixOutcome').value = 1;
+function drawMix() {
+  const o = +$('mixOutcome').value, min = Math.max(1, +$('mixMin').value || 10);
+  const rows = counted().filter(r => r.mix && r.mix[0] && r.mix[0].length);
+  const over = r => r.o[o] != null && r.e[o] != null ? 100 * (r.o[o] - r.e[o]) : null;
+  const avg = list => { const v = list.filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const signed = v => v == null ? '-' : fmt(v, 1) + '%';
+  const main = new Map();
+  for (const r of rows) { const k = r.army[0]; if (!main.has(k)) main.set(k, []); main.get(k).push(r); }
+  $('mixMain').innerHTML = '<table><tr><th>main battalion type</th><th>sides</th><th>nations</th><th>of the line</th><th>of the IC</th><th>vs expected</th><th>surrender credit (50% is even)</th></tr>' +
+    [...main.entries()].filter(([, l]) => l.length >= min).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => {
+      const share = i => avg(l.map(r => (r.mix[0].find(m => m[0] === k) || [k, 0, 0])[i]));
+      const won = l.filter(r => r.raw[6] != null);
+      return `<tr><td>${esc(unitName(k))}</td><td>${l.length}</td><td>${new Set(l.map(r => r.t[0])).size}</td><td>${pct(share(1))}</td><td>${pct(share(2))}</td><td>${signed(avg(l.map(over)))}</td><td>${won.length ? pct(avg(won.map(r => r.raw[6]))) : '-'}</td></tr>`;
+    }).join('') + '</table>';
+  const all = new Map();
+  let width = 0, ic = 0;
+  for (const r of rows) {
+    const total = r.sizes ? r.sizes[0][4] : 0, line = r.mix[0].reduce((s, m) => s + m[1], 0) ? 1 : 0;
+    for (const [u, w, c] of r.mix[0]) {
+      const a = all.get(u) || { w: 0, ic: 0, sides: 0, nations: new Set(), lean: [] };
+      a.w += w * line; a.ic += c * total; if (w > 0 || c > 0) { a.sides++; a.nations.add(r.t[0]); }
+      if (w >= .25) a.lean.push(over(r));
+      all.set(u, a);
+    }
+    width += line; ic += total;
+  }
+  $('mixAll').innerHTML = '<table><tr><th>battalion type</th><th>of all the line</th><th>of all the IC</th><th>sides with it</th><th>nations</th><th>sides leaning on it</th><th>their result vs expected</th></tr>' +
+    [...all.entries()].filter(([, a]) => a.sides >= min).sort((a, b) => b[1].ic - a[1].ic).map(([u, a]) => `<tr><td>${esc(unitName(u))}</td><td>${pct(width ? a.w / width : null)}</td><td>${pct(ic ? a.ic / ic : null)}</td><td>${a.sides}</td><td>${a.nations.size}</td><td>${a.lean.length}</td><td>${a.lean.length >= min ? signed(avg(a.lean)) : '-'}</td></tr>`).join('') + '</table>';
+  const kinds = new Map();
+  for (const r of counted()) { if (!r.kind) continue; const k = r.kind[0] + ' vs ' + r.kind[1]; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(r); }
+  $('mixKinds').innerHTML = '<table><tr><th>kind</th><th>against</th><th>wars</th><th>surrender credit (50% is even)</th><th>vs expected</th></tr>' +
+    [...kinds.entries()].filter(([, l]) => l.length >= min).sort((a, b) => b[1].length - a[1].length).map(([k, l]) => {
+      const won = l.filter(r => r.raw[6] != null);
+      return `<tr><td>${esc(kindName(l[0].kind[0]))}</td><td>${esc(kindName(l[0].kind[1]))}</td><td>${l.length}</td><td>${won.length ? pct(avg(won.map(r => r.raw[6]))) : '-'}</td><td>${signed(avg(l.map(over)))}</td></tr>`;
+    }).join('') + '</table>';
+}
+['mixOutcome', 'mixMin'].forEach(id => $(id).addEventListener('input', drawMix));
+$('intro').textContent = PAGE === 'forecast' ? `How the expected results on the overperformance page are built and checked, from ${DATA.wars} wars between AI nations in ${DATA.runs} games: which forecast to measure against, how accurate each one is, and which measures earn their place in it. Hover over a chart title for its formula.` : `${DATA.wars} wars between AI nations in ${DATA.runs} games. Overperformance is how much more of an outcome a side got than expected, in percentage points; how the expectation is built is on the forecasting page. Hover over a chart title for its formula.`;
+function chooseForecast(){
+  const key=PAGE==='forecast'?$('forecast').value:$('strategy').value;
+  for(const r of DATA.rows){
+    r.o=r.raw;
+    r.e=r.check.map((c,o)=>key==='historical'?c?.historical??null:key==='base'?c?.pre??null:r.pred[o]?.[key]??(key==='full'?c?.pre??null:null));
+  }
+  const text={
+    historical:'Bradley-Terry uses results against other opponents only. The entire campaign and all earlier or later encounters between these tags are excluded. Unconnected opponents have no estimate.',
+    base:'Material strength uses the declarer, deployed manpower, active military factories, divisions, deployed IC and border terrain, with adjustments for other fronts. It excludes nation identity and army quality. Disconnected pairs are included.',
+    full:'Nation strengths and all prewar factors are fitted together. Army inputs include equipment, technology, doctrines, ideas, simulated matchups, readiness, upgrades and frontage. Economic inputs include healthy civilian and military factories, state manpower pools, inventory IC, efficiency-weighted production capacity and construction staffing. Missing quality values are treated as even. Use the material model to investigate the contribution of army quality itself.',
+    material:'Nation strengths are fitted simultaneously with the declarer, deployed manpower, active military factories, divisions, deployed IC and border terrain.',
+  };
+  const note = text[key] + ' Each fit excludes the evaluated campaign.' + (key==='full' ? ' Unconnected opponents use the material baseline.' : '');
+  $('forecastNote').textContent = $('strategyNote').textContent = note;
+}
+function compareForecasts(){
+ const rows=counted().filter(r=>r.first);
+ const pool=$('equalWar').checked;
+ const stats=DATA.outcomes.map((label,o)=>{
+  let n=0,total=0;
+  const games=new Map();
+  const sums=[0,0,0];
+  for(const r of rows){
+   if(r.raw[o]==null)continue;
+   total++;
+   const p=r.pred[o];if(!p)continue;
+   n++;
+   if(!games.has(r.run))games.set(r.run,[0,0,0,0]);
+   const v=games.get(r.run);v[3]++;
+   [p.pre,p.material,p.full].forEach((q,i)=>{const e=(q-r.raw[o])**2;v[i]+=e;sums[i]+=e;});
+  }
+  const mean=[0,1,2].map(i=>!n?0:pool?sums[i]/n:[...games.values()].reduce((s,v)=>s+v[i]/v[3],0)/games.size);
+  return {label,n,total,mean,gain:mean[0]-mean[2],runs:games.size};
+ });
+ const max=Math.max(1e-9,...stats.filter(s=>s.n).map(s=>Math.abs(s.gain)));
+ $('btComparison').innerHTML='<table><thead><tr><th>Outcome</th><th>Wars</th><th>Games</th><th>Prewar strength</th><th>Joint material</th><th>Full joint</th><th>Gain vs prewar</th></tr></thead><tbody>'+stats.map(s=>{
+  const cells=s.mean.map((v,i)=>'<td style="font-weight:'+(v===Math.min(...s.mean)?700:400)+'">'+(s.n?v.toFixed(5):'-')+'</td>').join('');
+  const w=56*Math.abs(s.gain)/max;
+  const bar=s.n?`<svg width="120" height="12" aria-hidden="true"><path d="M60 0v12" stroke="currentColor"/><rect x="${s.gain>=0?60:60-w}" y="2" width="${w}" height="8" fill="${s.gain>=0?'#199679':'#cf694b'}"/></svg> ${fmt(s.gain,5)}`:'-';
+  return `<tr><td>${esc(s.label)}</td><td>${s.n}/${s.total}</td><td>${s.runs}</td>${cells}<td>${bar}</td></tr>`;
+ }).join('')+'</tbody></table>';
+}
+chooseForecast();
+for(const id of ['strategy','forecast']) $(id).addEventListener('change',()=>{chooseForecast();redraw()});
+
+DATA.quality.forEach(([q], i) => $('quality').add(new Option(q, i)));
+$('quality').value = 0;
+DATA.outcomes.forEach((o, i) => $('outcome').add(new Option(o, i)));
+$('outcome').value = 1;
+
+function ticks(lo, hi, n) {
+  const step0 = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 5, 10].map(m => m * mag).reduce((a, b) => Math.abs(Math.log(b / step0)) < Math.abs(Math.log(a / step0)) ? b : a);
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function frame(w, h, m, xs, ys, xl, yl, xlab, ylab, label = t => t) {
+  let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img">`;
+  for (const t of ys) { const y = yl(t); s += `<line x1="${m.l}" x2="${w - m.r}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${y + 4}" text-anchor="end">${label(t)}</text>`; }
+  for (const t of xs) { const x = xl(t); s += `<text x="${x}" y="${h - m.b + 16}" text-anchor="middle">${label(t)}</text>`; }
+  if (xlab) s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">${xlab}</text>`;
+  if (ylab) s += `<text transform="translate(12 ${(m.t + h - m.b) / 2}) rotate(-90)" text-anchor="middle">${ylab}</text>`;
+  return s;
+}
+function pearson(p) {
+  const n = p.length; if (n < 3) return null;
+  const mx = p.reduce((a, q) => a + q[0], 0) / n, my = p.reduce((a, q) => a + q[1], 0) / n;
+  let xy = 0, xx = 0, yy = 0; for (const [x, y] of p) { xy += (x - mx) * (y - my); xx += (x - mx) ** 2; yy += (y - my) ** 2; }
+  return xx * yy > 1e-18 ? { r: xy / Math.sqrt(xx * yy), slope: xy / xx, mx, my } : null;
+}
+
+function drawScatter() {
+  const q = +$('quality').value, fresh = $('fresh').checked;
+  $('qualityNote').textContent = DATA.quality[q][1];
+  const rows = counted().filter(r => !fresh || r.fresh);
+  let html = '';
+  const handlers = [];
+  DATA.outcomes.forEach((name, o) => {
+    const both = rows.filter(r => r.q[q] != null && r.o[o] != null && r.e[o] != null).map(r => [r.q[q], 100 * (r.o[o] - r.e[o]), r]);
+    const shown = both.filter(p => p[2].first);
+    const fit = pearson(both);
+    const w = 320, h = 230, m = { l: 40, r: 10, t: 8, b: 34 };
+    const xmax = Math.max(1, ...both.map(p => Math.abs(p[0]))), ymax = Math.max(10, ...both.map(p => Math.abs(p[1])));
+    const xl = v => m.l + (v + xmax) / (2 * xmax) * (w - m.l - m.r), yl = v => m.t + (ymax - v) / (2 * ymax) * (h - m.t - m.b);
+    let s = frame(w, h, m, ticks(-xmax, xmax, 4), ticks(-ymax, ymax, 4), xl, yl, 'army quality, this side against the enemy', 'points over expected');
+    s += `<line x1="${xl(0)}" x2="${xl(0)}" y1="${m.t}" y2="${h - m.b}" stroke="var(--text-secondary)" stroke-opacity=".5"/>`;
+    shown.forEach((p, i) => { s += `<circle data-p="${o}:${i}" cx="${xl(p[0])}" cy="${yl(p[1])}" r="3.5" fill="var(--series-1)" fill-opacity=".55" stroke="var(--surface-2)" stroke-width="1"/>`; });
+    if (fit) { const y = x => fit.my + fit.slope * (x - fit.mx); s += `<line x1="${xl(-xmax)}" x2="${xl(xmax)}" y1="${yl(Math.max(-ymax, Math.min(ymax, y(-xmax))))}" y2="${yl(Math.max(-ymax, Math.min(ymax, y(xmax))))}" stroke="var(--series-2)" stroke-width="2"/>`; }
+    s += '</svg>';
+    handlers.push(shown);
+    html += `<div class="panel"><h3 data-f="${o}">${esc(name)}<span>ⓘ</span></h3><div class="sub">${fit ? 'r ' + fmt(fit.r, 2) : 'too few wars'} · ${both.length / 2} wars</div>${s}</div>`;
+  });
+  $('scatter').innerHTML = html;
+  $('scatter').querySelectorAll('circle').forEach(c => {
+    const [o, i] = c.dataset.p.split(':').map(Number), p = handlers[o][i], r = p[2];
+    c.addEventListener('mousemove', e => showTip(e, `<b>${nameHtml(r.t[0])}</b> against ${nameHtml(r.t[1])}${r.started ? ' (started it)' : ''}<br>quality ${fmt(p[0], 2)}<br>${esc(DATA.outcomes[o])}: ${(100 * r.o[o]).toFixed(0)}% vs ${(100 * r.e[o]).toFixed(0)}% expected (${fmt(p[1])}%)${r.pred[o] ? `<br>Held-out ratings ${r.pred[o].elo.join(' vs ')}<br>Prewar ${(100*r.pred[o].pre).toFixed(1)}%<br>Historical ${r.check[o]?.historical == null ? 'unconnected' : (100*r.check[o].historical).toFixed(1)+'%'}<br>Full joint ${(100*r.pred[o].full).toFixed(1)}%<br>Full model log odds<br>${r.pred[o].parts.map((v,i)=>['Material and terrain','Army and front','Economy','Nation difference'][i]+' '+fmt(v,2)).join('<br>')}` : ''}<br>${runLabel(r.run)}`));
+    c.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function outlierText(g) {
+  if (!g.outliers.length) return 'No war more than two standard deviations from the average<br>';
+  const shown = g.outliers.slice(0, 6).map(({ r, v }) => `${fmt(v, 0)}%: ${esc(named(r.t[0]))} against ${esc(named(r.t[1]))}, ${r.year}, ${runLabel(r.run)}`);
+  const more = g.outliers.length - shown.length;
+  return `Outliers, over two standard deviations from the average:<br>${shown.join('<br>')}${more > 0 ? `<br>and ${more} more` : ''}<br>`;
+}
+function absolute(r, o) {
+  const [mine, theirs] = r.dealt, front = r.against && r.against[0][0];
+  if (o === 0) return mine[1];
+  if (o === 1) return mine[1] != null && front ? mine[1] / front : null;
+  if (o === 2) return mine[0] != null && theirs[0] ? mine[0] / theirs[0] : null;
+  if (o === 3) return mine[0] != null && r.sizes[0][2] > 0 ? 1000 * mine[0] / r.sizes[0][2] : null;
+  return null;
+}
+const absoluteUnit = ['equipment damage dealt', 'equipment damage per front IC', 'casualties inflicted per casualty taken', 'casualties inflicted per 1,000 men deployed'];
+function spread(values, show) {
+  const v = values.filter(x => x != null && isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const mid = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return `${show(v[0])} to ${show(v[v.length - 1])}, median ${show(mid)}`;
+}
+function rangeText(g, o) {
+  const plain = x => x >= 100 ? Math.round(x).toLocaleString() : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+  const share = x => (100 * x).toFixed(0) + '%';
+  const lines = [];
+  if (o === 6) {
+    const won = g.wars.filter(w => w.r.victor === 0).length;
+    lines.push(`Enemy surrendered first in ${won} of ${g.wars.length} wars`);
+  } else {
+    const abs = spread(g.wars.map(w => absolute(w.r, o)), plain);
+    if (abs) lines.push(`${absoluteUnit[o][0].toUpperCase() + absoluteUnit[o].slice(1)}: ${abs}`);
+    lines.push(`Actual share: ${spread(g.wars.map(w => w.r.o[o]), share)}`);
+  }
+  lines.push(`Expected share: ${spread(g.wars.map(w => w.r.e[o]), share)}`);
+  return lines.join('<br>') + '<br>';
+}
+function drawRanking() {
+  const o = +$('outcome').value, key = $('group').value, min = +$('minwars').value || 1;
+  $('formula').textContent = DATA.formulas[o];
+  const groups = new Map();
+  const rows = counted().filter(r => r.o[o] != null && r.e[o] != null);
+  const own = new Map();
+  if (key === 'within') {
+    const by = new Map();
+    for (const r of rows) {
+      if (!by.has(r.t[0])) by.set(r.t[0], { lines: new Set(), v: [] });
+      const n = by.get(r.t[0]); n.lines.add(r.line[0]); n.v.push(100 * (r.o[o] - r.e[o]));
+    }
+    for (const [t, n] of by) if (n.lines.size > 1) own.set(t, n.v.reduce((a, b) => a + b, 0) / n.v.length);
+  }
+  for (const r of rows) {
+    if (key === 'within' && !own.has(r.t[0])) continue;
+    const k = key === 'nation' ? named(r.t[0]) : key === 'army' ? unitName(r.army[0]) : key === 'plan' ? r.plan[0] : key === 'kind' ? kindName(r.kind[0]) : r.line[0];
+    if (!groups.has(k)) groups.set(k, { v: [], wars: [], runs: new Set(), nations: new Set(), tag: key === 'nation' ? r.t[0] : null });
+    const g = groups.get(k), v = 100 * (r.o[o] - r.e[o]) - (own.get(r.t[0]) ?? 0); g.v.push(v); g.wars.push({ r, v }); g.runs.add(r.run); g.nations.add(r.t[0]);
+  }
+  const list = [...groups].filter(([, g]) => g.v.length >= min).map(([k, g]) => {
+    const n = g.v.length, mean = g.v.reduce((a, b) => a + b, 0) / n;
+    const sd = n > 1 ? Math.sqrt(g.v.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)) : 0;
+    const outliers = n > 3 && sd > 0 ? g.wars.filter(w => Math.abs(w.v - mean) > 2 * sd).sort((a, b) => Math.abs(b.v - mean) - Math.abs(a.v - mean)) : [];
+    return { k, tag: g.tag, n, runs: g.runs.size, nations: g.nations.size, mean, half: 1.96 * sd / Math.sqrt(n), outliers, wars: g.wars };
+  }).sort((a, b) => b.mean - a.mean);
+  if (!list.length) { $('ranking').innerHTML = '<p class="note">No group has that many wars.</p>'; $('rankingTable').innerHTML = ''; return; }
+  const row = 18, w = 820, m = { l: 230, r: 20, t: 26, b: 34 }, h = m.t + m.b + row * list.length;
+  const lim = Math.max(10, ...list.map(g => Math.abs(g.mean) + g.half));
+  const xl = v => m.l + (v + lim) / (2 * lim) * (w - m.l - m.r);
+  let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">`;
+  for (const t of ticks(-lim, lim, 6)) { const x = xl(t); s += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${h - m.b}" stroke="var(--grid)"/><text x="${x}" y="${h - m.b + 16}" text-anchor="middle">${t}</text><text x="${x}" y="${m.t - 8}" text-anchor="middle">${t}</text>`; }
+  s += `<line x1="${xl(0)}" x2="${xl(0)}" y1="${m.t}" y2="${h - m.b}" stroke="var(--text-secondary)"/>`;
+  s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">% vs expected, ${esc(DATA.outcomes[o])}</text>`;
+  list.forEach((g, i) => {
+    const y = m.t + row * i + row / 2;
+    s += `<g data-i="${i}"><rect x="0" y="${y - row / 2}" width="${w}" height="${row}" fill="transparent"/>`;
+    const flag = g.tag && flagUrl(g.tag);
+    if (flag) s += `<image href="${flag}" x="2" y="${y - 6}" width="19" height="12"/>`;
+    s += `<text x="${m.l - 8}" y="${y + 4}" text-anchor="end" style="fill:var(--text-primary)">${esc(g.k)}</text>`;
+    s += `<line x1="${xl(Math.max(-lim, g.mean - g.half))}" x2="${xl(Math.min(lim, g.mean + g.half))}" y1="${y}" y2="${y}" stroke="var(--text-secondary)" stroke-width="2" stroke-linecap="round"/>`;
+    s += `<circle cx="${xl(g.mean)}" cy="${y}" r="5" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/></g>`;
+  });
+  $('ranking').innerHTML = s + '</svg>';
+  $('ranking').querySelectorAll('g[data-i]').forEach(el => {
+    const g = list[+el.dataset.i];
+    el.addEventListener('mousemove', e => showTip(e, `<b>${esc(g.k)}</b><br>${fmt(g.mean)}% (${fmt(g.mean - g.half)}% to ${fmt(g.mean + g.half)}%)<br>${rangeText(g, o)}${outlierText(g)}${g.n} wars in ${g.runs} runs${key === 'nation' ? '' : `, ${g.nations} nations`}`));
+    el.addEventListener('mouseleave', hideTip);
+  });
+  $('rankingTable').innerHTML = '<table><tr><th>' + $('group').selectedOptions[0].text + '</th><th>vs expected</th><th>95% interval</th><th>wars</th><th>runs</th><th>nations</th></tr>' +
+    list.map(g => `<tr><td>${g.tag ? flagImg(g.tag) : ''}${esc(g.k)}</td><td>${fmt(g.mean)}%</td><td>${fmt(g.mean - g.half)}% to ${fmt(g.mean + g.half)}%</td><td>${g.n}</td><td>${g.runs}</td><td>${g.nations}</td></tr>`).join('') + '</table>';
+}
+
+function drawCalibration() {
+  let html = '';
+  const points = [];
+  DATA.outcomes.forEach((name, o) => {
+    const rows = counted().filter(r => r.o[o] != null && r.e[o] != null);
+    const bins = Array.from({ length: 10 }, () => ({ e: 0, a: 0, n: 0 }));
+    for (const r of rows) { const b = bins[Math.min(9, Math.floor(r.e[o] * 10))]; b.e += r.e[o]; b.a += r.o[o]; b.n++; }
+    const w = 300, h = 230, m = { l: 40, r: 18, t: 8, b: 34 };
+    const xl = v => m.l + v * (w - m.l - m.r), yl = v => m.t + (1 - v) * (h - m.t - m.b);
+    const pct = [0, 0.25, 0.5, 0.75, 1];
+    let s = frame(w, h, m, pct, pct, xl, yl, 'expected share', 'actual share', t => Math.round(t * 100) + '%');
+    s += `<line x1="${xl(0)}" y1="${yl(0)}" x2="${xl(1)}" y2="${yl(1)}" stroke="var(--text-secondary)" stroke-dasharray="4 4"/>`;
+    bins.forEach(b => { if (b.n < 3) return; const i = points.length; points.push({ name, n: b.n, e: b.e / b.n, a: b.a / b.n }); s += `<circle data-c="${i}" cx="${xl(b.e / b.n)}" cy="${yl(b.a / b.n)}" r="${Math.min(9, 3 + Math.sqrt(b.n) / 3)}" fill="var(--series-1)" stroke="var(--surface-2)" stroke-width="2"/>`; });
+    html += `<div class="panel"><h3 data-f="${o}">${esc(name)}<span>ⓘ</span></h3><div class="sub">${rows.length / 2} wars; bigger dots hold more sides</div>${s}</svg></div>`;
+  });
+  $('calibration').innerHTML = html;
+  $('calibration').querySelectorAll('circle').forEach(c => {
+    const p = points[+c.dataset.c];
+    c.addEventListener('mousemove', e => showTip(e, `<b>${esc(p.name)}</b><br>expected ${(100 * p.e).toFixed(0)}%, actual ${(100 * p.a).toFixed(0)}%<br>${p.n} sides`));
+    c.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function explainTitles() {
+  document.querySelectorAll('h3[data-f]').forEach(h => {
+    if (h.dataset.bound) return;
+    h.dataset.bound = 1;
+    h.addEventListener('mousemove', e => showTip(e, `<div style="white-space:normal;max-width:320px">${esc(DATA.formulas[+h.dataset.f])}</div>`));
+    h.addEventListener('mouseleave', hideTip);
+  });
+}
+new MutationObserver(explainTitles).observe(document.querySelector('.viz-root'), { childList: true, subtree: true });
+function drawTransfer() {
+  const wars = counted().filter(r => r.first);
+  const labels = ['Outcome','Familiar N','Full','Even','Unfamiliar N','Full','Even','Linked N','Ordinary BT','Pair excluded','Disconnected'];
+  const body = DATA.outcomes.map((label,o) => {
+    const scored = wars.filter(r => r.raw[o] != null && r.check[o]);
+    const familiar = scored.filter(r => r.check[o].familiar);
+    const newPairs = scored.filter(r => !r.check[o].familiar);
+    if (o === 6) {
+      const accuracy = rows => {
+        const eligible = rows.filter(r => r.victor != null);
+        const correct = eligible.reduce((sum,r) => {
+          const p = r.pred[o]?.full ?? r.check[o].pre;
+          return sum + (p === .5 ? .5 : Number((p > .5) === (r.victor === 0)));
+        }, 0);
+        return eligible.length ? (100*correct/eligible.length).toFixed(1)+'% ('+eligible.length+' wars)' : 'no scored decisions';
+      };
+      $('transferAccuracy').textContent = 'First surrender accuracy with half credit for ties in the forecast. Familiar '+accuracy(familiar)+', unfamiliar '+accuracy(newPairs)+'.';
+    }
+    const linked = familiar.filter(r => r.check[o].historical != null);
+    const mse = (rows, predict) => rows.length ? (rows.reduce((sum,r) => sum + (r.raw[o]-predict(r))**2,0)/rows.length).toFixed(4) : '-';
+    const full = rows => [rows.length, mse(rows,r => r.pred[o]?.full ?? r.check[o].pre), mse(rows,() => .5)];
+    const values = [esc(label), ...full(familiar), ...full(newPairs), linked.length, mse(linked,r => r.check[o].ordinary), mse(linked,r => r.check[o].historical), familiar.length-linked.length];
+    return '<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  });
+  $('transfer').innerHTML = '<table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table>';
+}
+function drawAbsolute() {
+  const own = $('actualTag').value.trim().toUpperCase(), foe = $('actualFoe').value.trim().toUpperCase();
+  const rows = counted().filter(r => (!own || r.t[0]===own) && (!foe || r.t[1]===foe));
+  const num = x => x == null ? '-' : Math.round(x).toLocaleString();
+  const percent = x => x == null ? '-' : num(x)+'%';
+  const labels = ['Nation','Opponent','Year','Run','Result','Days','Expected days','Enemy casualties','Own casualties','IC dealt','IC taken','Original divisions kept','Enemy IDs missing','States retained','Gear after','Staff after'];
+  const body = rows.map(r => {
+    const values = [nameHtml(r.t[0]),nameHtml(r.t[1]),r.year,runLabel(r.run),r.victor===0?'Won':r.victor===1?'Lost':r.event?'Both surrendered the same day':'No surrender',r.duration+(r.event?'':'+'),num(r.expectedDays),num(r.dealt[0][0]),num(r.dealt[1][0]),num(r.dealt[0][1]),num(r.dealt[1][1]),num(r.retained[0]?.[0]),num(r.retained[1]?.[1]),percent(r.retained[0]?.[2]),...r.after[0].map(x=>percent(x==null?null:x*100))];
+    return '<tr>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  });
+  $('actualResults').innerHTML = rows.length ? '<table><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table>' : 'No wars match these filters.';
+}
+for (const id of ['actualTag','actualFoe']) $(id).addEventListener('input',drawAbsolute);
+function drawLosses(){
+ const o=+$('lossMetric').value,time=o===6,tag=$('lossTag').value.trim().toUpperCase();
+ const rows=counted().filter(r=>r.victor===1 && r.duration>=Number($('lossDays').value||0) && (!$('lossRatio').value || Math.exp(r.ic)<=+$('lossRatio').value) && (!tag||r.t[0]===tag));
+ const points=[];
+ for(const r of rows){
+ const actual=time?Math.min(365,r.duration):r.o[o],expected=time?r.expectedDays:r.e[o];
+ if(actual==null||expected==null)continue;
+ points.push({r,actual,expected,gain:(actual-expected)*(time?1:100)});
+ }
+ points.sort((a,b)=>b.gain-a.gain);
+ const positive=points.filter(p=>p.gain>0).length;
+ $('lossSummary').textContent=`${positive} of ${points.length} defeats did better than expected${time ? "" : ", including "+points.filter(p=>p.gain>=10).length+" by at least 10 percentage points"}${rows.length>points.length?`, and ${rows.length-points.length} had no forecast for this outcome`:''}.`;
+ const span=Math.max(1,...points.map(p=>Math.abs(p.gain)));
+ const show=x=>time?Math.round(x)+'d':(x*100).toFixed(1)+'%';
+ $('lossChart').innerHTML=points.length?'<table><thead><tr><th>Lost first</th><th>Against</th><th>Year</th><th>Run</th><th>Days lasted</th><th>Deployed IC vs winner</th><th>Casualties inflicted</th><th>Casualties taken</th><th>Equipment damage dealt</th><th>Equipment damage taken</th><th>Expected</th><th>Actual</th><th>vs expected</th></tr></thead><tbody>'+points.map(({r,actual,expected,gain})=>{
+ const w=Math.abs(gain)*74/span;
+ return `<tr><td>${nameHtml(r.t[0])}</td><td>${nameHtml(r.t[1])}</td><td>${r.year}</td><td>${runLabel(r.run)}</td><td>${r.duration}</td><td>${Math.exp(r.ic).toFixed(2)}x</td>${[r.dealt?.[0]?.[0],r.dealt?.[1]?.[0],r.dealt?.[0]?.[1],r.dealt?.[1]?.[1]].map(v=>`<td>${v==null?'-':Math.round(v).toLocaleString()}</td>`).join('')}<td>${show(expected)}</td><td>${show(actual)}</td><td style="white-space:nowrap"><svg width="152" height="12"><path d="M76 0v12" stroke="currentColor"/><rect x="${gain<0?76-w:76}" y="1" width="${w}" height="10" fill="${gain>=0?'#199679':'#cf694b'}"/></svg> ${fmt(gain,1)}${time?' d':'%'}</td></tr>`;
+ }).join('')+'</tbody></table>':'No scored defeats match these filters.';
+}
+$('lossMetric').innerHTML=DATA.outcomes.map((n,i)=>`<option value="${i}">${esc(i===6?'days before surrendering':n)}</option>`).join('');
+$('lossMetric').value='2';
+for(const id of ['lossMetric','lossDays','lossRatio','lossTag'])$(id).addEventListener('input',drawLosses);
+
+function redraw() {
+  if (PAGE === 'forecast') drawTransfer();
+  else drawAbsolute();
+  drawConfidence(); drawRivals(); drawMix();
+  drawLosses();
+  compareForecasts();
+  $('filterSummary').textContent = `Counting ${counted().length / 2} of ${DATA.rows.length / 2} wars.`;
+  drawScatter(); drawRanking(); drawCalibration();
+}
+['fromYear', 'toYear', 'maxRatio', 'minDivs', 'noQuick', 'onlySingle', 'onlyBorder', 'equalWar'].forEach(id => $(id).addEventListener('input', redraw));
+const years = DATA.rows.map(r => r.year), firstYear = Math.min(...years), lastYear = Math.max(...years);
+for (const [id, v] of [['fromYear', firstYear], ['toYear', lastYear]]) { const s = $(id); s.min = firstYear; s.max = lastYear; s.value = v; }
+function showYears(e) {
+  const from = $('fromYear'), to = $('toYear');
+  if (+from.value > +to.value) (e && e.target === to ? from : to).value = e && e.target === to ? to.value : from.value;
+  $('yearText').textContent = from.value === to.value ? `in ${from.value}` : `${from.value} to ${to.value}`;
+}
+['fromYear', 'toYear'].forEach(id => $(id).addEventListener('input', showYears));
+showYears();
+['quality', 'fresh'].forEach(id => $(id).addEventListener('input', drawScatter));
+['outcome', 'group', 'minwars'].forEach(id => $(id).addEventListener('input', drawRanking));
+function drawAdds() {
+  const o = +$('addOutcome').value, c = DATA.combined;
+  const base = c.rows[0][o], full = c.rows[1][o];
+  if (base == null) { $('adds').innerHTML = '<p class="note">Too few wars with this outcome.</p>'; $('addSummary').textContent = ''; return; }
+  $('addSummary').textContent = `Mean squared error ${base.toFixed(4)} from sizes, declarer and terrain, ${full.toFixed(4)} with every measure: ${(100 * (base - full) / base).toFixed(1)}% less.`;
+  const list = c.measures.map((m, i) => ({ m, v: 1e4 * c.rows[i + 2][o] })).sort((a, b) => b.v - a.v);
+  const row = 22, w = 820, m = { l: 330, r: 60, t: 8, b: 34 }, h = m.t + m.b + row * list.length;
+  const lo = Math.min(0, ...list.map(d => d.v)), hi = Math.max(1, ...list.map(d => d.v));
+  const xl = v => m.l + (v - lo) / (hi - lo) * (w - m.l - m.r);
+  let s = `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">`;
+  for (const t of ticks(lo, hi, 5)) { const x = xl(t); s += `<line x1="${x}" x2="${x}" y1="${m.t}" y2="${h - m.b}" stroke="var(--grid)"/><text x="${x}" y="${h - m.b + 16}" text-anchor="middle">${t}</text>`; }
+  s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 4}" text-anchor="middle">rise in mean squared error when left out, x10,000</text>`;
+  list.forEach((d, i) => {
+    const y = m.t + row * i, x0 = xl(0), x1 = xl(d.v);
+    s += `<text x="${m.l - 8}" y="${y + row / 2 + 4}" text-anchor="end" style="fill:var(--text-primary)">${esc(d.m)}</text>`;
+    s += `<rect x="${Math.min(x0, x1)}" y="${y + 4}" width="${Math.max(1, Math.abs(x1 - x0))}" height="${row - 8}" rx="4" fill="var(--series-1)"/>`;
+    s += `<text x="${Math.max(x0, x1) + 6}" y="${y + row / 2 + 4}">${fmt(d.v)}</text>`;
+  });
+  $('adds').innerHTML = s + '</svg>';
+  $('addsTable').innerHTML = '<table><tr><th>measure</th>' + DATA.outcomes.map(n => `<th>${esc(n)}</th>`).join('') + '</tr>' +
+    `<tr><td>sizes, declarer and terrain, mean squared error</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[0][k] == null ? '-' : c.rows[0][k].toFixed(4)}</td>`).join('')}</tr>` +
+    `<tr><td>every measure, mean squared error</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[1][k] == null ? '-' : c.rows[1][k].toFixed(4)}</td>`).join('')}</tr>` +
+    c.measures.map((name, i) => `<tr><td>${esc(name)}</td>${DATA.outcomes.map((_, k) => `<td>${c.rows[i + 2][k] == null ? '-' : fmt(1e4 * c.rows[i + 2][k])}</td>`).join('')}</tr>`).join('') + '</table>';
+}
+function drawSelected() {
+  const sel = DATA.combined.selected || [], f = v => v == null ? '-' : v.toFixed(4);
+  $('selectedTable').innerHTML = '<table><tr><th>outcome</th><th>telling wars</th><th>sizes only</th><th>every measure</th><th>selected</th><th>checked</th><th>all wars, sizes only</th><th>all wars, selected</th><th>single-opponent wars: sizes only / selected</th><th>coalition wars: sizes only / selected</th><th>per year</th><th>kept</th><th>left out</th></tr>' +
+    DATA.outcomes.map((n, o) => { const s = sel[o]; if (!s) return `<tr><td>${esc(n)}</td><td colspan="12">too few wars</td></tr>`;
+      return `<tr><td>${esc(n)}</td><td>${s.wars}</td><td>${f(s.sizes)}</td><td>${f(s.every)}</td><td>${f(s.chosen)}</td><td>${f(s.checked)}</td><td>${f(s.allWarsSizes)}</td><td>${f(s.allWars)}</td><td>${f(s.single[0])} / ${f(s.single[1])} (${s.singleWars})</td><td>${f(s.coalition[0])} / ${f(s.coalition[1])} (${s.coalitionWars})</td><td>${s.growth.toFixed(2)}x</td><td>${s.kept.map(esc).join(', ') || 'none'}</td><td>${s.dropped.map(esc).join(', ') || 'none'}</td></tr>`; }).join('') + '</table>';
+}
+drawSelected();
+DATA.outcomes.forEach((n, i) => $('addOutcome').add(new Option(n, i)));
+$('addOutcome').value = 2;
+$('addOutcome').addEventListener('input', drawAdds);
+redraw(); drawAdds(); explainTitles();
+</script>
+<script>
+// Any table whose header row sits above plain rows sorts by a column when its header is
+// clicked: numbers by value, the rest alphabetically, with blanks last. The choice is kept per
+// box and header name, so tables drawn again after a filter change come back sorted the same.
+(() => {
+  const chosen = new Map();
+  const boxOf = table => table.closest('[id]');
+  const sortValue = text => {
+    const s = text.trim();
+    if (s === '' || s === '-' || s === '—' || s === 'n/a') return null;
+    const m = s.replace(/,/g, '').match(/^[^\d+\-−.]{0,2}([+\-−]?\d*\.?\d+)/);
+    return m ? parseFloat(m[1].replace('−', '-')) : s.toLowerCase();
+  };
+  const layout = table => {
+    const rows = [...table.rows];
+    const head = rows.findLastIndex(r => r.querySelector('th') && !r.querySelector('td'));
+    if (head < 0) return null;
+    const body = rows.slice(head + 1);
+    const width = rows[head].cells.length;
+    const plain = body.length > 1 && body.every(r => !r.querySelector('th, [colspan]') && r.cells.length === width);
+    return plain ? { header: rows[head], body } : null;
+  };
+  const apply = (table, column, dir) => {
+    const found = layout(table);
+    if (!found) return;
+    const keyed = found.body.map((row, i) => ({ row, i, v: sortValue(row.cells[column].textContent) }));
+    keyed.sort((a, b) => {
+      if (a.v === null || b.v === null) return (a.v === null) - (b.v === null) || a.i - b.i;
+      const numbers = typeof a.v === 'number' && typeof b.v === 'number';
+      const c = numbers ? a.v - b.v : String(a.v).localeCompare(String(b.v));
+      return (dir === 'asc' ? c : -c) || a.i - b.i;
+    });
+    const parent = found.body[0].parentNode;
+    for (const { row } of keyed) parent.appendChild(row);
+    [...found.header.cells].forEach((th, i) => i === column ? th.dataset.dir = dir : delete th.dataset.dir);
+  };
+  const prepare = table => {
+    const found = layout(table);
+    if (!found) return;
+    [...found.header.cells].forEach(th => th.classList.add('sortable'));
+    const box = boxOf(table), saved = box && chosen.get(box.id);
+    if (!saved) return;
+    const column = [...found.header.cells].findIndex(th => th.textContent.replace(/[▲▼]/g, '').trim() === saved.name);
+    if (column >= 0) apply(table, column, saved.dir);
+  };
+  document.addEventListener('click', e => {
+    const th = e.target.closest('th.sortable');
+    if (!th) return;
+    const table = th.closest('table'), column = th.cellIndex;
+    const dir = th.dataset.dir === 'desc' ? 'asc' : 'desc';
+    apply(table, column, dir);
+    const box = boxOf(table);
+    if (box) chosen.set(box.id, { name: th.textContent.trim(), dir });
+  });
+  new MutationObserver(changes => {
+    const tables = new Set();
+    for (const c of changes) for (const n of c.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches('table')) tables.add(n);
+      n.querySelectorAll('table').forEach(t => tables.add(t));
+    }
+    tables.forEach(prepare);
+  }).observe(document.body, { childList: true, subtree: true });
+  document.querySelectorAll('table').forEach(prepare);
+})();
+</script>
+<script>
+// Clicking a heading folds away everything under it up to the next heading, and opens it again.
+document.querySelectorAll('section h2').forEach(h => {
+  h.classList.add('folds');
+  h.addEventListener('click', () => {
+    const folded = h.classList.toggle('folded');
+    for (let e = h.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) e.classList.toggle('folded-away', folded);
+  });
+});
+</script>
+</body>
+</html>
