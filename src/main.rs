@@ -35,6 +35,7 @@ mod outlook;
 mod overperformance;
 mod pdx;
 mod progress;
+mod publish;
 mod ratings;
 mod report;
 mod roles;
@@ -288,6 +289,13 @@ enum Commands {
         /// which runs to use, such as 1-3,5
         #[arg(long = "runs")]
         runs: Option<String>,
+    },
+
+    /// put the report pages on the branch publish.txt names, such as gh-pages for GitHub Pages
+    Publish {
+        /// get the pages ready in target/publish without pushing them
+        #[arg(long = "no-push")]
+        no_push: bool,
     },
 
     /// compress the saves of a test from before saves were kept compressed, and remove the
@@ -567,6 +575,10 @@ fn run_cli(cli: Cli) -> Result<ExitCode> {
                 "{}",
                 progress::progress(&picked, tag.as_deref())?.join("\n")
             );
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Publish { no_push } => {
+            publish::publish(!no_push)?;
             Ok(ExitCode::SUCCESS)
         }
         Commands::Compress { folder } => {

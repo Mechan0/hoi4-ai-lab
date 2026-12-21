@@ -1432,7 +1432,15 @@ fn write_charts(
         if let Some(path) = path {
             let page = include_str!("charts.html")
                 .replace("/*DATA*/", &data)
-                .replace("/*PAGE*/", kind);
+                .replace("/*PAGE*/", kind)
+                .replace(
+                    "<title>Overperformance</title>",
+                    if kind == "forecast" {
+                        "<title>Overperformance: how the forecast is built</title>"
+                    } else {
+                        "<title>Overperformance</title>"
+                    },
+                );
             std::fs::write(path, page)?;
             println!("  Charts written to {}", path.display());
         }

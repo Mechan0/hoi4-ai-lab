@@ -825,6 +825,7 @@ hoi4-ai-lab decisions <test folder> --nation BRK the same nation month by month
 hoi4-ai-lab compress <test folder>               compresses the saves of a test from before they were kept compressed
 hoi4-ai-lab compare <test> <test>                two tests side by side
 hoi4-ai-lab validate-scores <test folder> ...    how each side did against what was expected, see below
+hoi4-ai-lab publish                              puts the report pages on GitHub Pages, or any repo's branch
 hoi4-ai-lab fronts <test folder> ...             how holding the front went
 hoi4-ai-lab matchups <save> NCR CES              two nations' armies from a save fought against each other
 hoi4-ai-lab economy <test folder> ...            wasted production and construction choices
@@ -921,6 +922,16 @@ The results page measures against material strength by default: the sizes, terra
 Nations are shown by their name and flag as the saves have them most often. Runs are labelled by the game years of their first and last saves and their run folder, such as `2275-2282 run 4`. Every table can be sorted by clicking a column, and every section can be folded.
 
 Wars in one run share a history and most groups come from few runs, so check the run count before reading much into a group. A defender that holds against a bigger attacker scores well even if neither side gains anything.
+
+### Putting the report online
+
+`publish` puts the two pages, with an index page linking them, on a branch of a repo of your choosing, such as `gh-pages` for GitHub Pages:
+
+1. Copy `publish.example.txt` to `publish.txt` in the same folder, and set `repo` to the repo the pages should go to. `publish.txt` is ignored by git, so your settings stay yours.
+2. Run `hoi4-ai-lab publish` from the `oldworldblues` folder. It pushes with your own git login.
+3. The first time, turn on GitHub Pages for that repo: Settings, Pages, Deploy from a branch, and pick the branch. It prints the address the pages will be at.
+
+Each publish replaces the branch with a single commit of the latest pages, so don't keep anything else on it. Add `--no-push` to only get the pages ready in `target/publish`.
 
 ## Other Ways to Look at a Test
 

@@ -1,0 +1,15 @@
+# Copy this file to publish.txt (which git ignores) and set repo to where the report pages
+# should go. `hoi4-ai-lab publish` then replaces that branch with the latest pages.
+
+# The repo to publish to, using your own git login.
+repo = https://github.com/your-name/your-repo.git
+
+# The branch. gh-pages is what GitHub Pages is usually set to serve.
+branch = gh-pages
+
+# The heading of the index page that links the reports.
+title = AI test reports
+
+# The pages to publish, from this folder. Leave these out to publish the two report pages.
+# page = target/overperformance.html
+# page = target/overperformance-forecasting.html

@@ -73,9 +73,17 @@ h4 { margin: 14px 0 4px; font-size: 13px; }
 td.diff, th.diff { text-align: center; font-size: 0.92em; white-space: nowrap; }
 td.diff.up { color: #199679; }
 td.diff.down { color: #cf694b; }
+#loading { position: fixed; inset: 0; z-index: 20; display: flex; min-height: 0; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--surface-1); color: var(--text-secondary); font-size: 14px; text-align: center; padding: 0 20px; }
+#loading::before { content: ""; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--grid); border-top-color: var(--text-primary); animation: spin 0.9s linear infinite; }
+#loading.failed::before { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
+<div id="loading" class="viz-root" role="status"><b style="color:var(--text-primary)">Loading the report</b>It holds every war from every test, so it can take a few seconds to download and draw.</div>
+<script>
+addEventListener('error', e => { const box = document.getElementById('loading'); if (box) { box.classList.add('failed'); box.textContent = `The report couldn't be drawn: ${e.message}`; } });
+</script>
 <div class="viz-root">
 <h1 id="title">Overperformance</h1>
 <p class="note" id="intro"></p>
@@ -981,6 +989,9 @@ document.querySelectorAll('section h2').forEach(h => {
     for (let e = h.nextElementSibling; e && e.tagName !== 'H2'; e = e.nextElementSibling) e.classList.toggle('folded-away', folded);
   });
 });
+</script>
+<script>
+document.getElementById('loading').remove();
 </script>
 </body>
 </html>
