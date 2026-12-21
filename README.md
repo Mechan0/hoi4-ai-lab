@@ -449,16 +449,6 @@ Heavy infantry, mechanized, robots and power armour were made before this progra
 | Their score | `common/scripted_effects/ai_template_effects.txt` |
 | Their production and research | `common/ai_strategy/army_focus.txt` |
 
-Please don't add any more AI triggers to `ai_triggers.txt`, it was getting huge. Use one of these in `common/scripted_triggers` instead:
-
-- `ai_nation_triggers.txt`: who the nation is, e.g. `ai_has_unique_army`
-- `ai_tech_triggers.txt`: what they can research
-- `ai_equipment_triggers.txt`: stockpiles and shortages
-- `ai_army_state_triggers.txt`: whether the army is growing, stuck or converting
-- `ai_army_type_triggers.txt`: the rules for each army type
-
-If you give a nation its own unique army, add them to `ai_has_unique_army`, write the generated files and check for mistakes. It will list any other infantry files where they need to be in `blocked_for`.
-
 =====================================
 
 # In More Detail
@@ -468,7 +458,7 @@ If you give a nation its own unique army, add them to `ai_has_unique_army`, writ
 - Only have one group per role for each nation. If a nation has two, the game picks between them at random. Use `blocked_for` and `available_for` to keep them apart.
 - Inside a group, the highest `upgrade_prio` wins. If they're the same, it's whichever is first in the file.
 - The AI upgrades whichever division it already has that's closest to the template. If two templates look too similar, it can end up changing the wrong one.
-- Changing a template costs army XP, so the AI only works on one group at a time. In a test, the chance of each group being picked was its group `upgrade_prio` times (1 minus how close its best division already is to its template), out of the total for all groups. A group with no divisions yet gets close to its whole `upgrade_prio`, which is why a side unit can get upgraded before the normal infantry does. Long test games don't always follow these chances, so treat them as a guide.
+- Changing a template costs army XP, so the AI only works on one group at a time. In testing, the chance of each group being picked was its group `upgrade_prio` times (1 minus how close its best division already is to its template), out of the total for all groups. A group with no divisions yet gets close to its whole `upgrade_prio`, which is why a side unit can get upgraded before the normal infantry does. Long test games don't always follow these chances, so treat them as a guide.
 - A group with no template switched on still gets its whole `upgrade_prio`, so it can take picks from the others. Give it an `upgrade_prio` modifier of 0 instead of only switching its templates off.
 - If the AI can't add anything to a group's template, because everything left is locked or it's already finished, the update fails and the group's chance drops to almost nothing, then climbs back over 60 days. The first time, if none of its divisions has that role yet, the AI makes a free copy of its closest division for the role instead.
 - Changes cost the AI 0.3 of what they cost a player in the division designer: 5 for each battalion added, removed or swapped, 20 instead of 5 for the first battalion of a new kind (motorized in an infantry division, but not militia), and 10 for each support company added or removed. Swapping one support company for another is free.
@@ -625,7 +615,7 @@ After the last save it guesses the next few changes. If you write an XP plan in 
 - side chains ahead of infantry: a step fielded whose `after` names an infantry step the nation doesn't field yet.
 - templates followed by their id from save to save: ones edited onto a later step, ones edited back a step, new templates made for a later step while an older one keeps the divisions, and a chain's furthest step losing its divisions without any template going back (destroyed, merged or moved).
 - divisions on no chain step: less than 50% like any chain template.
-- from `game.log`: how many divisions the AI wants, has, and could man, and since when infantry's upgrade and full support were allowed. It also says whether `ai_wants_divisions` read as a variable gives real numbers.
+- from `game.log`: how many divisions the AI wants, has, and could man, and since when infantry's upgrade and full support were allowed.
 
 The `game.log` numbers come from the `AI_CHAIN` line the mod writes every month in a test, next to `AI_STATE` and `AI_PLAN`. Add `--nation BRK` to see one nation save by save.
 
@@ -635,7 +625,7 @@ The `game.log` numbers come from the `AI_CHAIN` line the mod writes every month 
 
 For every template a chain makes:
 
-- its battalions, IC per division (from the cheapest to the dearest equipment), organisation, and special forces battalions.
+- its battalions, IC per division (from the cheapest to the most expensive equipment), organisation, and special forces battalions.
 - its width, how many fit in an 80 and a 100 wide battle, and what techs like `legion_training_tech` do to it. Every frontage in OWB is 80 plus 20 for each extra direction, so 20 or 40 wide fits exactly.
 - how alike each step is to the one before, and roughly what it costs in army XP.
 - conditions that can turn false again and send the AI back a step, unless the step says `may_revert = yes`. Techs are never taken away and the date only goes forward, so `has_tech` and `date >` never count. `NOT = { has_tech = ... }` only counts when a nation can gain that tech during the game, so a tech nations only start with doesn't.
