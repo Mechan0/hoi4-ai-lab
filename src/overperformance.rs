@@ -83,7 +83,7 @@ fn quality_label(q: usize) -> (String, String) {
     match battalion_groups().get(q - (Q - MIX)) {
         Some(g) => (
             format!("{} share of the line", g.replace('_', " ")),
-            format!("The share of this side's front-line combat width held by battalions in the {g} group, as the unit files group them, minus the same share for the enemy, at the save before the war. 0 is even; +0.5 means half of this side's line more than of the enemy's."),
+            format!("How much more of this side's front line was made of {} battalions than the enemy's, just before the war. 0 means even, and +0.5 means half the line more.", g.replace('_', " ")),
         ),
         None => ("unused".into(), "No battalion group fills this slot.".into()),
     }
